@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <meta name="app-version" content="1.3.2">
-  <link rel="stylesheet" href="css/styles.css?v=1.3.2">
+  <meta name="app-version" content="1.4.0">
+  <link rel="stylesheet" href="css/styles.css?v=1.4.0">
 </head>
 <body>
 
@@ -385,7 +385,7 @@
 
   <footer class="foot">
     <img src="assets/logo-finav.png" alt="FINAV">
-    <span>© <span id="year"></span> FINAV Financial Advisor · v1.3.2</span>
+    <span>© <span id="year"></span> FINAV Financial Advisor · v1.4</span>
   </footer>
 
   <!-- ================= HOJA: MOTIVO DE PERMISO ================= -->
@@ -525,16 +525,16 @@
 
   <div class="fatal" id="fatalBox" hidden>
     <strong>⚠️ Archivos desactualizados</strong>
-    <span>Los archivos <code>js/app.js</code> o <code>js/caja.js</code> publicados no corresponden a esta versión (1.3.2). Súbalos dentro de la carpeta <code>js</code> del repositorio, y recargue con <kbd>Ctrl</kbd>+<kbd>F5</kbd>.</span>
+    <span>Los archivos <code>js/app.js</code> o <code>js/caja.js</code> publicados no corresponden a esta versión (1.4.0). Súbalos dentro de la carpeta <code>js</code> del repositorio, y recargue con <kbd>Ctrl</kbd>+<kbd>F5</kbd>.</span>
   </div>
 
   <script src="js/config.js?v=1.3.0"></script>
   <script src="js/app.js?v=1.3.0"></script>
-  <script src="js/caja.js?v=1.3.2"></script>
+  <script src="js/caja.js?v=1.4.0"></script>
   <script>
     // Verificación de versión: detecta si el navegador o GitHub cargaron un app.js antiguo
     window.addEventListener('load', function () {
-      if (window.FINAV_APP_VERSION !== '1.3.0' || window.FINAV_CAJA_VERSION !== '1.3.2') document.getElementById('fatalBox').hidden = false;
+      if (window.FINAV_APP_VERSION !== '1.3.0' || window.FINAV_CAJA_VERSION !== '1.4.0') document.getElementById('fatalBox').hidden = false;
     });
   </script>
 </body>
