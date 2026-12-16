@@ -5,7 +5,7 @@
    ===================================================================== */
 (function () {
   'use strict';
-  window.FINAV_CAJA_VERSION = '1.3.2';
+  window.FINAV_CAJA_VERSION = '1.4.0';
 
   // ------------------------------------------------------------------
   // Estructura del cuadre
@@ -18,8 +18,13 @@
   ];
   const FIS = [
     { k: 'f5', n: '5', label: 'Ingreso caja chica', hint: 'Efectivo contado en caja' },
-    { k: 'f6', n: '6', label: 'Valor tarjetas', hint: 'Total de vouchers' },
-    { group: true, n: '7', label: 'Valor transferencias', items: [
+    { group: true, cards: true, n: '6', label: 'Valor tarjetas', sum: 'f6', hint: 'Suma 6.1 + 6.2 + 6.3 + 6.4', items: [
+      { k: 'f61', c: 'n61', n: '6.1', label: 'Visa' },
+      { k: 'f62', c: 'n62', n: '6.2', label: 'Mastercard' },
+      { k: 'f63', c: 'n63', n: '6.3', label: 'American Express' },
+      { k: 'f64', c: 'n64', n: '6.4', label: 'Otras' }
+    ] },
+    { group: true, n: '7', label: 'Valor transferencias', sum: 'f7', hint: 'Suma 7.1 + 7.2 + 7.3 + 7.4', items: [
       { k: 'f71', n: '7.1', label: 'Banco Pichincha' },
       { k: 'f72', n: '7.2', label: 'Banco Internacional' },
       { k: 'f73', n: '7.3', label: 'De Una App' },
@@ -33,7 +38,9 @@
     { k: 'tr', label: 'Valor transferencias', s: 's3', f: 'f7', obs: 'obsTransferencias', ref: '3 vs 7' },
     { k: 'rp', label: 'Valor Rappi', s: 's4', f: 'f8', obs: 'obsRappi', ref: '4 vs 8' }
   ];
-  const KEYS = ['s1', 's2', 's3', 's4', 'f5', 'f6', 'f71', 'f72', 'f73', 'f74', 'f8'];
+  const KEYS = ['s1', 's2', 's3', 's4', 'f5', 'f61', 'f62', 'f63', 'f64', 'f71', 'f72', 'f73', 'f74', 'f8'];
+  const CARDS = FIS[1].items;                         // 6.1 – 6.4
+  const COUNTS = CARDS.map((x) => x.c);               // n61 – n64
 
   let F;                 // helpers compartidos (window.FINAV)
   let $;
@@ -69,12 +76,22 @@
       <span class="cj-money__ctl"><i>$</i><input data-k="${f.k}" id="cj_${f.k}" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="${f.n}. ${f.label}"></span>
     </label>`;
   }
+  function cardField(x) {
+    return `<div class="cj-card">
+      <span class="cj-num">${x.n}</span>
+      <span class="cj-money__lbl">${x.label}</span>
+      <label class="cj-money__ctl cj-card__amt"><i>$</i><input data-k="${x.k}" id="cj_${x.k}" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="${x.n} ${x.label}: monto"></label>
+      <label class="cj-money__ctl cj-card__cnt"><i>#</i><input data-k="${x.c}" id="cj_${x.c}" type="text" inputmode="numeric" autocomplete="off" placeholder="0" maxlength="5" aria-label="${x.n} ${x.label}: número de vouchers"></label>
+    </div>`;
+  }
   function build() {
     $('cjSys').innerHTML = SYS.map((f) => field(f)).join('');
     $('cjFis').innerHTML = FIS.map((f) => f.group
-      ? `<div class="cj-group">
-          <div class="cj-group__h"><span class="cj-num">${f.n}</span><span class="cj-money__lbl">${f.label}<small>Suma 7.1 + 7.2 + 7.3 + 7.4</small></span><strong id="cj_f7">$0,00</strong></div>
-          ${f.items.map((x) => field(x, true)).join('')}
+      ? `<div class="cj-group${f.cards ? ' cj-group--cards' : ''}">
+          <div class="cj-group__h"><span class="cj-num">${f.n}</span><span class="cj-money__lbl">${f.label}<small>${f.hint}</small></span><strong id="cj_${f.sum}">$0,00</strong></div>
+          ${f.cards ? `<div class="cj-card cj-card--head" aria-hidden="true"><span></span><span></span><span>Monto</span><span># Vouchers</span></div>` : ''}
+          ${f.items.map((x) => f.cards ? cardField(x) : field(x, true)).join('')}
+          ${f.cards ? `<div class="cj-vouchers"><span>Total vouchers</span><strong id="cj_vouchers">0</strong></div>` : ''}
         </div>`
       : field(f)).join('');
     $('cjTable').innerHTML = `
@@ -102,10 +119,24 @@
     const v = {}; let invalid = [];
     KEYS.forEach((k) => {
       const el = $('cj_' + k); const c = cents(el.value);
-      el.closest('.cj-money').classList.toggle('is-bad', c === null);
+      (el.closest('.cj-money') || el.closest('.cj-money__ctl')).classList.toggle('is-bad', c === null);
       if (c === null) invalid.push(k);
       v[k] = c || 0;
     });
+    v.cardIssues = [];
+    COUNTS.forEach((k, i) => {
+      const el = $('cj_' + k); const t = el.value.trim();
+      const n = t === '' ? 0 : (/^\d{1,5}$/.test(t) ? Number(t) : null);
+      if (n === null) invalid.push(k);
+      v[k] = n || 0;
+      const card = CARDS[i];
+      const issue = n === null ? null : (v[card.k] > 0 && v[k] === 0 ? 'cnt' : v[card.k] === 0 && v[k] > 0 ? 'amt' : null);
+      el.closest('.cj-card').classList.toggle('is-bad', n === null || !!issue);
+      if (issue === 'cnt') v.cardIssues.push('Número de vouchers de ' + card.label);
+      if (issue === 'amt') v.cardIssues.push('Monto de ' + card.label + ' (tiene vouchers sin monto)');
+    });
+    v.f6 = v.f61 + v.f62 + v.f63 + v.f64;
+    v.vouchers = v.n61 + v.n62 + v.n63 + v.n64;
     v.f7 = v.f71 + v.f72 + v.f73 + v.f74;
     v.totS = v.s1 + v.s2 + v.s3 + v.s4;
     v.totF = v.f5 + v.f6 + v.f7 + v.f8;
@@ -119,12 +150,20 @@
   function recalc() {
     const v = read();
     $('cj_f7').textContent = money(v.f7);
+    $('cj_f6').textContent = money(v.f6);
+    $('cj_vouchers').textContent = v.vouchers;
     $('cjTotS').textContent = $('cjSumS').textContent = money(v.totS);
     $('cjTotF').textContent = $('cjSumF').textContent = money(v.totF);
     const pend = [];
     const checks = [];   // [texto, cumplido]
     const filled = v.totS + v.totF > 0 && !v.invalid.length;
     checks.push([v.invalid.length ? 'Corrija los valores marcados en rojo' : 'Valores del sistema y del conteo físico ingresados', filled]);
+    if (v.cardIssues.length) {
+      checks.push(['Tarjetas: ' + v.cardIssues.join(' · '), false]);
+      pend.push('Detalle de tarjetas');
+    } else if (v.f6 > 0) {
+      checks.push(['Detalle de tarjetas: ' + money(v.f6) + ' en ' + v.vouchers + (v.vouchers === 1 ? ' voucher' : ' vouchers'), true]);
+    }
 
     CONCEPTS.forEach((c) => {
       const d = v[c.f] - v[c.s];
@@ -210,6 +249,11 @@
 
   function sanitize(e) {
     const el = e.target;
+    if (el.matches('input[inputmode="numeric"]')) {
+      const t = el.value.replace(/\D/g, '').slice(0, 5);
+      if (t !== el.value) el.value = t;
+      return;
+    }
     if (!el.matches('input[inputmode="decimal"]')) return;
     let t = el.value.replace(/[^\d.,]/g, '');
     const i = t.search(/[.,]/);
@@ -279,7 +323,7 @@
 
   function payload() {
     const d = {};
-    KEYS.forEach((k) => { d[k] = $('cj_' + k).value.trim(); });
+    KEYS.concat(COUNTS).forEach((k) => { d[k] = $('cj_' + k).value.trim(); });
     CONCEPTS.forEach((c) => { if (c.obs) d[c.obs] = $('cjObs_' + c.k).value.trim(); });
     const v = read();
     d.valorRegularizar = v.difTot ? (Math.abs(v.difTot) / 100).toFixed(2) : '';
@@ -296,6 +340,7 @@
       ['Usuario', F.esc(sess.user.nombre)],
       ['Total sistema', money(v.totS)],
       ['Total físico', money(v.totF)],
+      ['Tarjetas (6)', money(v.f6) + ' · ' + v.vouchers + (v.vouchers === 1 ? ' voucher' : ' vouchers')],
       ['Diferencia', money(v.difTot, true)],
       ['Resultado', v.difTot === 0 ? 'Caja cuadrada' : (v.difTot > 0 ? 'Sobrante' : 'Faltante') + ' regularizado de ' + money(Math.abs(v.difTot))]
     ];
@@ -431,12 +476,13 @@
       if (!usuario) return { ok: false, expired: true, error: 'Su sesión expiró.' };
       const d = p.datos || {}; const v = {};
       for (const k of KEYS) { const c = cents(d[k]); if (c === null) return { ok: false, error: 'Valor inválido en ' + k }; v[k] = c; }
+      v.f6 = v.f61 + v.f62 + v.f63 + v.f64;
       const f7 = v.f71 + v.f72 + v.f73 + v.f74;
       const totS = v.s1 + v.s2 + v.s3 + v.s4, totF = v.f5 + v.f6 + f7 + v.f8, dif = totF - totS;
       if ((v.f6 - v.s2) && String(d.obsTarjetas || '').length < 5) return { ok: false, error: 'Tarjetas no cuadra: ingrese la observación.' };
       if ((f7 - v.s3) && String(d.obsTransferencias || '').length < 5) return { ok: false, error: 'Transferencias no cuadra: ingrese la observación.' };
       if ((v.f8 - v.s4) && String(d.obsRappi || '').length < 5) return { ok: false, error: 'Rappi no cuadra: ingrese la observación.' };
-      if (dif && (cents(d.valorRegularizar) !== Math.abs(dif) || String(d.justificacion || '').length < 10)) return { ok: false, error: 'Regularización incompleta.' };
+      if (dif && String(d.justificacion || '').length < 10) return { ok: false, error: 'Regularización incompleta.' };
       const n = new Date();
       const hora = F.fTime.format(n), fecha = fDate.format(n);
       const estado = dif === 0 ? 'CUADRADO' : 'REGULARIZADO · ' + (dif > 0 ? 'SOBRANTE' : 'FALTANTE') + ' DE ' + money(Math.abs(dif));
