@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <meta name="app-version" content="1.2.0">
-  <link rel="stylesheet" href="css/styles.css?v=1.2.0">
+  <meta name="app-version" content="1.3.1">
+  <link rel="stylesheet" href="css/styles.css?v=1.3.1">
 </head>
 <body>
 
@@ -54,7 +54,7 @@
       </button>
       <button class="tab" role="tab" aria-selected="false" data-tab="caja">
         <svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 7V4h10v3"/><circle cx="12" cy="13.5" r="2.5"/></svg>
-        <span class="tab__lbl">Cierre de Caja</span><span class="tab__short">Caja</span><i class="tab__soon">Pronto</i>
+        <span class="tab__lbl">Cierre de Caja</span><span class="tab__short">Caja</span>
       </button>
       <button class="tab" role="tab" aria-selected="false" data-tab="inventario">
         <svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>
@@ -225,6 +225,146 @@
       </div>
     </section>
 
+
+    <!-- ================= MÓDULO CIERRE DE CAJA ================= -->
+    <section class="mod" id="mod-caja" role="tabpanel" hidden>
+      <div class="cj">
+        <div class="cj-head">
+          <div>
+            <span class="cj-kicker">Cierre de caja</span>
+            <h1>Cuadre de caja</h1>
+            <p>Compara los valores del sistema con el conteo físico y regulariza las diferencias.</p>
+          </div>
+          <div class="cj-clock" aria-label="Fecha y hora del sistema">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span><strong id="cjNow">--:--:--</strong><small id="cjDate">—</small></span>
+          </div>
+        </div>
+
+        <!-- Paso 1: identificación -->
+        <div class="card cj-login" id="cjLogin">
+          <div class="login">
+            <div class="login__head">
+              <div class="login__badge">
+                <svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 7V4h10v3"/><circle cx="12" cy="13.5" r="2.5"/></svg>
+              </div>
+              <div>
+                <h2>Usuario que realiza el cierre</h2>
+                <p>Ingrese sus credenciales para iniciar el cuadre.</p>
+              </div>
+            </div>
+            <form id="cjLoginForm" autocomplete="off" novalidate>
+              <div class="fld">
+                <input id="cjUser" type="text" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder=" " required>
+                <label for="cjUser">Usuario</label>
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+              </div>
+              <div class="fld">
+                <input id="cjPass" type="password" autocomplete="off" placeholder=" " required>
+                <label for="cjPass">Contraseña</label>
+                <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                <button type="button" class="fld__eye" id="cjEye" aria-label="Mostrar contraseña">
+                  <svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+              <div class="msg msg--err" id="cjLoginError" role="alert" hidden></div>
+              <button class="btn btn--primary btn--xl btn--block" type="submit" id="cjBtnLogin">
+                <span class="btn__label">Iniciar cierre</span>
+                <svg class="btn__arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                <span class="spin"></span>
+              </button>
+            </form>
+            <p class="login__foot">
+              <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>
+              Fecha y hora se toman del sistema. El cierre guardado no puede modificarse.
+            </p>
+          </div>
+        </div>
+
+        <!-- Paso 2: formulario de cuadre -->
+        <form class="cj-form" id="cjForm" novalidate hidden>
+          <div class="card cj-who">
+            <div class="who__avatar" id="cjAvatar">--</div>
+            <div class="cj-who__main">
+              <small>Usuario que realiza el cierre</small>
+              <strong id="cjName">—</strong>
+              <span id="cjMeta">—</span>
+            </div>
+            <div class="cj-who__stamp">
+              <small>Fecha y hora del cierre</small>
+              <strong id="cjStamp">--/--/---- --:--:--</strong>
+              <span id="cjLast"></span>
+            </div>
+            <button type="button" class="btn btn--ghost cj-exit" id="cjExit">
+              <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg><span>Salir</span>
+            </button>
+          </div>
+
+          <div class="cj-cols">
+            <section class="card cj-box">
+              <header class="cj-box__h"><span class="cj-tag">A</span><div><h2>Valores del sistema</h2><p>Según el reporte del sistema de ventas</p></div></header>
+              <div class="cj-fields" id="cjSys"></div>
+              <footer class="cj-total"><span>Total sistema <small>(1+2+3+4)</small></span><strong id="cjTotS">$0,00</strong></footer>
+            </section>
+            <section class="card cj-box">
+              <header class="cj-box__h"><span class="cj-tag cj-tag--gold">B</span><div><h2>Detalle físico</h2><p>Lo que cuentas y verificas en caja</p></div></header>
+              <div class="cj-fields" id="cjFis"></div>
+              <footer class="cj-total cj-total--gold"><span>Total físico <small>(5+6+7+8)</small></span><strong id="cjTotF">$0,00</strong></footer>
+            </section>
+          </div>
+
+          <section class="card cj-box">
+            <header class="cj-box__h"><span class="cj-tag">C</span><div><h2>Estado del cuadre</h2><p>Cada concepto: sistema contra físico</p></div></header>
+            <div class="cj-table" id="cjTable" role="table" aria-label="Estado del cuadre"></div>
+          </section>
+
+          <section class="card cj-box">
+            <header class="cj-box__h"><span class="cj-tag">D</span><div><h2>Resumen</h2><p>Totales y regularización</p></div></header>
+            <div class="cj-stats">
+              <div class="cj-stat"><small>Total sistema</small><strong id="cjSumS">$0,00</strong></div>
+              <div class="cj-stat"><small>Total físico</small><strong id="cjSumF">$0,00</strong></div>
+              <div class="cj-stat" id="cjSumDBox"><small>Diferencia</small><strong id="cjSumD">$0,00</strong></div>
+            </div>
+            <div class="cj-okmsg" id="cjOkMsg">
+              <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+              <span>Los totales cuadran. No se requiere regularización.</span>
+            </div>
+            <div class="cj-reg" id="cjReg" hidden>
+              <div class="cj-reg__h">
+                <h3>Regularizar</h3>
+                <span class="pill" id="cjRegPill">—</span>
+              </div>
+              <p class="cj-reg__txt" id="cjRegTxt">—</p>
+              <div class="cj-reg__grid">
+                <label class="cj-money cj-money--lg">
+                  <span class="cj-money__lbl">Valor a regularizar</span>
+                  <span class="cj-money__ctl"><i>$</i><input id="cjRegVal" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></span>
+                </label>
+                <label class="cj-area">
+                  <span class="cj-money__lbl">Justificación <b>(obligatoria)</b></span>
+                  <textarea id="cjJust" rows="2" maxlength="1000" placeholder="Explique el motivo del sobrante o faltante"></textarea>
+                </label>
+              </div>
+              <div class="cj-eq" id="cjEq">—</div>
+            </div>
+          </section>
+
+          <section class="card cj-box cj-final" id="cjFinal">
+            <header class="cj-box__h"><span class="cj-tag cj-tag--gold">E</span><div><h2>Guardar cierre</h2><p>El botón se activa cuando todo el cuadre está completo</p></div></header>
+            <ul class="cj-check" id="cjCheck" aria-live="polite"></ul>
+            <div class="msg msg--err msg--inline" id="cjSaveError" role="alert" hidden></div>
+            <div class="cj-final__act">
+              <p class="cj-final__msg" id="cjBarMsg">Complete los valores para cuadrar la caja.</p>
+              <button type="submit" class="btn btn--gold btn--xl" id="cjSave" disabled>
+                <svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+                <span>Guardar cierre</span>
+              </button>
+            </div>
+          </section>
+        </form>
+      </div>
+    </section>
+
     <!-- ================= MÓDULOS EN MANTENIMIENTO ================= -->
     <section class="mod" id="mod-maint" role="tabpanel" hidden>
       <div class="card maint">
@@ -244,7 +384,7 @@
 
   <footer class="foot">
     <img src="assets/logo-finav.png" alt="FINAV">
-    <span>© <span id="year"></span> FINAV Financial Advisor · v1.2</span>
+    <span>© <span id="year"></span> FINAV Financial Advisor · v1.3.1</span>
   </footer>
 
   <!-- ================= HOJA: MOTIVO DE PERMISO ================= -->
@@ -324,19 +464,76 @@
     </div>
   </div>
 
+
+  <!-- ================= CAJA: CONFIRMAR ================= -->
+  <div class="modal" id="cjConfirm" hidden role="dialog" aria-modal="true" aria-labelledby="cjCfTitle">
+    <div class="sheet sheet--center">
+      <div class="sheet__grip"></div>
+      <div class="cf__icon"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 7V4h10v3"/><circle cx="12" cy="13.5" r="2.5"/></svg></div>
+      <h3 id="cjCfTitle">Confirmar cierre de caja</h3>
+      <dl class="cf__data" id="cjCfData"></dl>
+      <p class="cf__note">Una vez guardado, el cierre no podrá modificarse.</p>
+      <div class="sheet__actions">
+        <button type="button" class="btn btn--ghost" id="cjCfNo">Revisar</button>
+        <button type="button" class="btn btn--primary" id="cjCfYes"><span class="btn__label">Guardar</span><span class="spin"></span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= CAJA: SESIÓN EXPIRADA ================= -->
+  <div class="modal" id="cjRelogin" hidden role="dialog" aria-modal="true" aria-labelledby="cjReTitle">
+    <div class="sheet">
+      <div class="sheet__grip"></div>
+      <h3 id="cjReTitle">Confirme su contraseña</h3>
+      <p class="sheet__sub">Su sesión expiró por tiempo. Sus valores siguen aquí: ingrese su contraseña para guardar el cierre.</p>
+      <div class="fld">
+        <input id="cjRePass" type="password" autocomplete="off" placeholder=" ">
+        <label for="cjRePass">Contraseña</label>
+        <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      </div>
+      <div class="msg msg--err" id="cjReError" role="alert" hidden></div>
+      <div class="sheet__actions">
+        <button type="button" class="btn btn--ghost" id="cjReNo">Cancelar</button>
+        <button type="button" class="btn btn--primary" id="cjReYes"><span class="btn__label">Guardar cierre</span><span class="spin"></span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= CAJA: ÉXITO ================= -->
+  <div class="modal modal--ok" id="cjOk" hidden role="alertdialog" aria-modal="true" aria-labelledby="cjOkTitle">
+    <div class="sheet sheet--center sheet--ok">
+      <div class="ok__icon">
+        <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
+      </div>
+      <div class="ok__title" id="cjOkTitle"><strong>Cierre de caja registrado</strong></div>
+      <div class="ok__when">
+        <div><small>Hora</small><strong id="cjOkHora">--:--:--</strong></div>
+        <div><small>Fecha</small><strong id="cjOkFecha">--/--/----</strong></div>
+      </div>
+      <div class="ok__note" id="cjOkNote"></div>
+      <div class="ok__who" id="cjOkWho"></div>
+      <button type="button" class="btn btn--primary btn--xl btn--block btn--count" id="cjOkAccept">
+        <span class="btn__label">Aceptar</span>
+        <i class="btn__count" id="cjOkBar"></i>
+      </button>
+      <div class="ok__auto" id="cjOkAuto"></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
 
   <div class="fatal" id="fatalBox" hidden>
     <strong>⚠️ Archivos desactualizados</strong>
-    <span>El archivo <code>js/app.js</code> publicado no corresponde a esta versión (1.2.0). Súbalo dentro de la carpeta <code>js</code> del repositorio, reemplazando el anterior, y recargue con <kbd>Ctrl</kbd>+<kbd>F5</kbd>.</span>
+    <span>Los archivos <code>js/app.js</code> o <code>js/caja.js</code> publicados no corresponden a esta versión (1.3.1). Súbalos dentro de la carpeta <code>js</code> del repositorio, y recargue con <kbd>Ctrl</kbd>+<kbd>F5</kbd>.</span>
   </div>
 
-  <script src="js/config.js?v=1.2.0"></script>
-  <script src="js/app.js?v=1.2.0"></script>
+  <script src="js/config.js?v=1.3.0"></script>
+  <script src="js/app.js?v=1.3.0"></script>
+  <script src="js/caja.js?v=1.3.1"></script>
   <script>
     // Verificación de versión: detecta si el navegador o GitHub cargaron un app.js antiguo
     window.addEventListener('load', function () {
-      if (window.FINAV_APP_VERSION !== '1.2.0') document.getElementById('fatalBox').hidden = false;
+      if (window.FINAV_APP_VERSION !== '1.3.0' || window.FINAV_CAJA_VERSION !== '1.3.1') document.getElementById('fatalBox').hidden = false;
     });
   </script>
 </body>
