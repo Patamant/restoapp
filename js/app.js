@@ -1,9 +1,9 @@
 /* =====================================================================
-   FINAV · Control de Personal — Front end v1.1
+   FINAV · Control de Personal y Procesos — Front end v2.0 (ingreso único)
    ===================================================================== */
 (function () {
   'use strict';
-  window.FINAV_APP_VERSION = '1.3.0';
+  window.FINAV_APP_VERSION = '2.0.0';
 
   const CFG = window.FINAV_CONFIG || {};
   const TZ = CFG.TIMEZONE || 'America/Guayaquil';
@@ -11,6 +11,7 @@
   const DEMO = !CFG.API_URL;
   const IDLE_TOTAL = CFG.SEGUNDOS_INACTIVIDAD || 90;
   const OK_TOTAL = CFG.SEGUNDOS_AUTOCIERRE_MENSAJE || 30;
+  const HOME_IDLE = CFG.SEGUNDOS_INACTIVIDAD_INICIO || 60;
   const $ = (id) => document.getElementById(id);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
@@ -62,6 +63,7 @@
   let okTimer = null;
   let liveTimer = null;
   let motivoSel = '';
+  let homeIdleT = null, homeLeft = HOME_IDLE;
 
   const now = () => new Date(Date.now() + serverOffset);
 
@@ -155,9 +157,14 @@
   // VISTA 1 · Login
   // ------------------------------------------------------------------
   function showLogin() {
-    stopIdle(); stopLive();
+    stopIdle(); stopLive(); stopHomeIdle();
     session = null; pending = null;
+    if (window.FINAV_CAJA) window.FINAV_CAJA.reset();
+    showSection('mod-personal');
+    setTabs();
     $('vEvents').hidden = true;
+    $('vHome').hidden = true;
+    $('stepper').hidden = true;
     $('vLogin').hidden = false;
     restartAnim($('vLogin'));
     setStep(1);
@@ -199,8 +206,11 @@
     }
     try {
       if (r.serverTime && r.serverTime.epoch) serverOffset = r.serverTime.epoch - Date.now();
-      session = { token: r.token, user: r.user || {}, state: normState(r.state) };
-      showEvents();
+      // Con un servidor anterior (sin "modulos") solo existe Control de Personal
+      const modulos = Array.isArray(r.modulos) ? r.modulos : [{ id: 'ASISTENCIA', nombre: 'Control de Personal' }];
+      session = { token: r.token, user: r.user || {}, state: normState(r.state), modulos };
+      // Un solo módulo: entra directo (flujo de siempre para el personal operativo)
+      if (modulos.length === 1) openModule(modulos[0].id); else showHome();
     } catch (err) {
       console.error(err);
       showLogin();
@@ -222,6 +232,9 @@
   function showEvents() {
     const { user, state } = session;
     $('vLogin').hidden = true;
+    $('vHome').hidden = true;
+    $('stepper').hidden = false;
+    $('btnHome').hidden = !(session.modulos && session.modulos.length > 1);
     $('vEvents').hidden = false;
     restartAnim($('vEvents'));
     $('eventError').hidden = true;
@@ -555,9 +568,107 @@
     }).join('');
   }
 
-  function cancelSession() {
-    if (session && !DEMO) api({ action: 'logout', token: session.token });
+  function cancelSession() { logout(); }
+
+  // ------------------------------------------------------------------
+  // Sesión única: Inicio, módulos y salida
+  // ------------------------------------------------------------------
+  const MOD_ICON = {
+    ASISTENCIA: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
+    CAJA: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 7V4h10v3"/><circle cx="12" cy="13.5" r="2.5"/></svg>'
+  };
+  const MOD_TAB = { ASISTENCIA: 'personal', CAJA: 'caja' };
+
+  function modIds() { return session && session.modulos ? session.modulos.map((m) => m.id) : []; }
+  function showSection(id) { ['mod-personal', 'mod-caja', 'mod-maint'].forEach((x) => { $(x).hidden = x !== id; }); }
+  function setTabs(active) {
+    const ids = modIds();
+    const show = !!session && ids.length > 1;
+    $('tabs').hidden = !show;
+    document.body.classList.toggle('no-tabs', !show);
+    $$('.tab[data-mod]').forEach((t) => { t.hidden = !ids.includes(t.dataset.mod); });
+    $$('.tab[data-tab]').forEach((t) => {
+      const on = t.dataset.tab === active;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', String(on));
+    });
+  }
+  function modDesc(id) {
+    if (id === 'CAJA') return 'Cuadre de los valores del sistema contra el conteo físico';
+    const st = session.state || {}; const r = st.record || {};
+    if (st.status === 'EN_TURNO') return `En turno desde las ${String(r.ingreso || '').slice(0, 5)}`;
+    if (st.status === 'EN_ALMUERZO') return 'En almuerzo: registre su retorno';
+    if (st.status === 'EN_PERMISO') return 'En permiso: registre su retorno';
+    return 'Registre su ingreso, almuerzo, permisos o salida';
+  }
+
+  function showHome() {
+    if (!session) return showLogin();
+    stopIdle(); stopLive();
+    if (window.FINAV_CAJA) window.FINAV_CAJA.leave();
+    showSection('mod-personal');
+    $('vLogin').hidden = true; $('vEvents').hidden = true; $('stepper').hidden = true;
+    $('vHome').hidden = false;
+    restartAnim($('vHome'));
+    const u = session.user;
+    $('homeAvatar').textContent = initials(u.nombre);
+    $('homeHello').textContent = 'Hola, ' + String(u.nombre || u.usuario || '').split(/\s+/)[0];
+    $('homeMeta').textContent = [u.cargo, u.area].filter(Boolean).join(' · ') || '@' + u.usuario;
+    $('homeMods').innerHTML = session.modulos.map((m, i) => `
+      <button type="button" class="mod-card" data-open="${esc(m.id)}" style="animation-delay:${i * 0.07}s">
+        <span class="mod-card__i">${MOD_ICON[m.id] || I.doc}</span>
+        <span class="mod-card__t"><b>${esc(m.nombre)}</b><small>${esc(modDesc(m.id))}</small></span>
+        <span class="mod-card__go">${I.arrow}</span>
+      </button>`).join('');
+    setTabs('inicio');
+    startHomeIdle();
+    if (window.innerWidth < 900) window.scrollTo({ top: 0, behavior: 'smooth' });
+    const first = $('homeMods').querySelector('.mod-card');
+    if (first && window.matchMedia('(pointer:fine)').matches) setTimeout(() => first.focus({ preventScroll: true }), 150);
+  }
+
+  function openModule(id) {
+    if (!session) return showLogin();
+    if (!modIds().includes(id)) return showHome();
+    stopHomeIdle();
+    if (id === 'ASISTENCIA') {
+      if (window.FINAV_CAJA) window.FINAV_CAJA.leave();
+      showSection('mod-personal');
+      setTabs(MOD_TAB[id]);
+      showEvents();
+    } else if (id === 'CAJA' && window.FINAV_CAJA) {
+      stopIdle(); stopLive();
+      showSection('mod-caja');
+      setTabs(MOD_TAB[id]);
+      window.FINAV_CAJA.open({ token: session.token, user: session.user, multi: session.modulos.length > 1 });
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function logout(msg) {
+    if (session) {
+      if (DEMO) MockApi.call({ action: 'logout', token: session.token });
+      else api({ action: 'logout', token: session.token });
+    }
+    if (msg) toast(msg);
     showLogin();
+  }
+
+  function startHomeIdle() {
+    stopHomeIdle();
+    homeLeft = HOME_IDLE;
+    renderHomeIdle();
+    homeIdleT = setInterval(() => {
+      homeLeft--;
+      renderHomeIdle();
+      if (homeLeft <= 0) logout('Sesión cerrada por inactividad');
+    }, 1000);
+  }
+  function stopHomeIdle() { clearInterval(homeIdleT); homeIdleT = null; }
+  function renderHomeIdle() {
+    $('homeIdleTxt').textContent = homeLeft;
+    $('homeIdleRing').style.strokeDashoffset = 94.25 * (1 - homeLeft / HOME_IDLE);
+    $('homeIdle').classList.toggle('is-low', homeLeft <= 15);
   }
 
   // ------------------------------------------------------------------
@@ -573,7 +684,10 @@
       if (idleLeft <= 0) { toast('Sesión cerrada por inactividad'); cancelSession(); }
     }, 1000);
   }
-  function bumpIdle() { if (idleTimer) { idleLeft = IDLE_TOTAL; renderIdle(); } }
+  function bumpIdle() {
+    if (idleTimer) { idleLeft = IDLE_TOTAL; renderIdle(); }
+    if (homeIdleT) { homeLeft = HOME_IDLE; renderHomeIdle(); }
+  }
   function stopIdle() { clearInterval(idleTimer); idleTimer = null; }
   function renderIdle() {
     $('idleTxt').textContent = idleLeft;
@@ -610,31 +724,11 @@
   function onTab(e) {
     const t = e.target.closest('.tab');
     if (!t) return;
-    $$('.tab').forEach((b) => { b.classList.toggle('is-active', b === t); b.setAttribute('aria-selected', b === t); });
+    if (t.id === 'tabSalir') return logout();
     const key = t.dataset.tab;
-    const caja = window.FINAV_CAJA;
-    if (key !== 'caja' && caja && !$('mod-caja').hidden) caja.leave();
-    $('mod-caja').hidden = true;
-    if (key === 'personal') {
-      $('mod-maint').hidden = true;
-      $('mod-personal').hidden = false;
-      if (!session) setTimeout(() => $('inUser').focus({ preventScroll: true }), 80);
-    } else if (key === 'caja' && caja) {
-      if (session) cancelSession();
-      $('mod-personal').hidden = true;
-      $('mod-maint').hidden = true;
-      $('mod-caja').hidden = false;
-      caja.show();
-    } else {
-      if (session) cancelSession();
-      const [title, items] = MAINT[key];
-      $('maintTitle').textContent = title;
-      $('maintList').innerHTML = items.map((x, i) => `<div class="maint__item" style="animation-delay:${0.1 + i * 0.06}s"><span>${i + 1}</span>${x}</div>`).join('');
-      $('mod-personal').hidden = true;
-      $('mod-maint').hidden = false;
-      restartAnim($('mod-maint').firstElementChild);
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (key === 'inicio') showHome();
+    else if (key === 'personal') openModule('ASISTENCIA');
+    else if (key === 'caja') openModule('CAJA');
   }
 
   // ------------------------------------------------------------------
@@ -666,8 +760,8 @@
   const MockApi = (() => {
     const KEY = 'finav_demo_db_v1';
     const USERS = {
-      demo:  { pass: 'demo123',  nombre: 'Usuario Demostración', cargo: 'Barista', area: 'Local Principal', rol: 'EMPLEADO' },
-      maria: { pass: 'maria123', nombre: 'María Fernanda López', cargo: 'Cajera',  area: 'Local Principal', rol: 'EMPLEADO' }
+      demo:  { pass: 'demo123',  nombre: 'Usuario Demostración', cargo: 'Barista', area: 'Local Principal', rol: 'EMPLEADO',   mods: ['ASISTENCIA'] },
+      maria: { pass: 'maria123', nombre: 'María Fernanda López', cargo: 'Cajera',  area: 'Local Principal', rol: 'SUPERVISOR', mods: ['ASISTENCIA', 'CAJA'] }
     };
     const tokens = {};
     const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
@@ -706,7 +800,9 @@
         if (!u || u.pass !== p.password) return { ok: false, error: 'Usuario o contraseña incorrectos.' };
         const token = Math.random().toString(36).slice(2);
         tokens[token] = p.usuario;
-        return { ok: true, token, user: { usuario: p.usuario, nombre: u.nombre, cargo: u.cargo, area: u.area, rol: u.rol }, state: state(p.usuario) };
+        const NOMBRES = { ASISTENCIA: 'Control de Personal', CAJA: 'Cierre de Caja' };
+        return { ok: true, token, user: { usuario: p.usuario, nombre: u.nombre, cargo: u.cargo, area: u.area, rol: u.rol },
+          modulos: u.mods.map((id) => ({ id, nombre: NOMBRES[id] })), state: u.mods.includes('ASISTENCIA') ? state(p.usuario) : null };
       }
       if (p.action === 'register') {
         const usuario = tokens[p.token];
@@ -739,7 +835,7 @@
       }
       // Acciones de otros módulos (p. ej. Cierre de Caja) en modo demostración
       if (window.FINAV_MOCK_EXT) {
-        const ext = window.FINAV_MOCK_EXT(p, USERS);
+        const ext = window.FINAV_MOCK_EXT(p, USERS, tokens);
         if (ext) return ext;
       }
       return { ok: false, error: 'Acción no reconocida.' };
@@ -750,7 +846,11 @@
   // Funciones compartidas con los demás módulos (js/caja.js)
   window.FINAV = {
     api, $, $$, esc, toast, setLoading, showMsg, restartAnim, shake, ripple, initials,
-    openModal, closeModal, now, fTime, isDemo: DEMO, cfg: CFG
+    openModal, closeModal, now, fTime, isDemo: DEMO, cfg: CFG,
+    getSession: () => session,
+    setToken: (t) => { if (session) session.token = t; },
+    logout: (msg) => logout(msg),
+    goHome: () => showHome()
   };
 
   // ------------------------------------------------------------------
@@ -779,6 +879,12 @@
     // Eventos
     $('groups').addEventListener('click', onEventClick);
     $('btnCancel').addEventListener('click', cancelSession);
+    $('btnHome').addEventListener('click', showHome);
+    $('homeExit').addEventListener('click', () => logout());
+    $('homeMods').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-open]');
+      if (b) { ripple(b, e); openModule(b.dataset.open); }
+    });
     ['pointerdown', 'keydown', 'scroll'].forEach((ev) => document.addEventListener(ev, bumpIdle, { passive: true }));
 
     // Permiso

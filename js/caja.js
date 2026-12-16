@@ -1,11 +1,11 @@
 /* =====================================================================
-   FINAV · Módulo Cierre de Caja — v1.3
+   FINAV · Módulo Cierre de Caja — v2.0 (usa la sesión única de app.js)
    Requiere js/app.js (window.FINAV). Todos los cálculos se repiten en el
    servidor; aquí solo guían al usuario en tiempo real.
    ===================================================================== */
 (function () {
   'use strict';
-  window.FINAV_CAJA_VERSION = '1.7.1';
+  window.FINAV_CAJA_VERSION = '2.0.0';
 
   // ------------------------------------------------------------------
   // Estructura del cuadre
@@ -47,7 +47,7 @@
 
   let F;                 // helpers compartidos (window.FINAV)
   let $;
-  let sess = null;       // { token, user }
+  let sess = null;       // sesión única de app.js (mismo objeto: { token, user, modulos })
   let idleT = null, idleLeft = 0, okT = null;
   let busy = false;
   // Detalle físico paso a paso: una sección visible a la vez
@@ -389,17 +389,6 @@
   // ------------------------------------------------------------------
   // Vistas
   // ------------------------------------------------------------------
-  function showLogin() {
-    stopIdle();
-    sess = null;
-    $('cjForm').hidden = true;
-    $('cjLogin').hidden = false;
-    F.restartAnim($('cjLogin'));
-    $('cjLoginForm').reset();
-    $('cjLoginError').hidden = true;
-    setTimeout(() => { if (!$('mod-caja').hidden) $('cjUser').focus({ preventScroll: true }); }, 80);
-  }
-
   function resetForm() {
     $('cjForm').reset();
     resetSteps();
@@ -407,38 +396,39 @@
     F.$$('.cj-money').forEach((x) => x.classList.remove('is-bad'));
   }
 
-  async function onLogin(e) {
-    e.preventDefault();
-    const usuario = $('cjUser').value.trim().toLowerCase();
-    const password = $('cjPass').value;
-    $('cjLoginError').hidden = true;
-    if (!usuario || !password) { F.shake($('cjLogin')); return F.showMsg('cjLoginError', 'Ingrese su usuario y contraseña.'); }
-    F.setLoading('cjBtnLogin', true);
-    let r;
-    try { r = await F.api({ action: 'cajaLogin', usuario, password }); }
-    catch (err) { r = { ok: false, error: 'Error inesperado: ' + err.message }; }
-    F.setLoading('cjBtnLogin', false);
-    if (!r || !r.ok) {
-      F.shake($('cjLogin'));
-      F.showMsg('cjLoginError', (r && r.error) || 'No fue posible iniciar sesión.');
-      $('cjPass').value = ''; $('cjPass').focus();
-      return;
+  /** Abre el módulo con la sesión única. Si es la misma sesión, conserva lo ya digitado. */
+  function open(opts) {
+    if (!F) return;
+    const s = F.getSession();
+    if (!s) return;
+    $('cjHome').hidden = !(opts && opts.multi);
+    if (sess !== s) {
+      sess = s;
+      resetForm();
+      const u = sess.user || {};
+      $('cjAvatar').textContent = F.initials(u.nombre);
+      $('cjName').textContent = u.nombre || u.usuario;
+      $('cjMeta').textContent = [u.cargo, u.area].filter(Boolean).join(' · ') || '@' + u.usuario;
+      $('cjLast').textContent = 'Consultando el último cierre…';
+      recalc();
+      F.restartAnim($('cjForm'));
+      F.api({ action: 'cajaInicio', token: s.token }).then((r) => {
+        if (sess !== s) return;
+        if (r && r.ok) {
+          const lc = r.ultimoCierre;
+          $('cjLast').textContent = lc ? `Último cierre: ${lc.fecha} ${String(lc.hora).slice(0, 5)} · ${lc.nombre}` : 'Primer cierre registrado';
+        } else if (r && r.expired) {
+          F.logout('Su sesión expiró. Vuelva a ingresar.');
+        } else if (r && r.error && /acceso/i.test(r.error)) {
+          F.toast(r.error); F.goHome();
+        } else {
+          $('cjLast').textContent = '';
+        }
+      });
+      setTimeout(() => { const el = $('cj_s1'); if (el && !$('mod-caja').hidden) el.focus({ preventScroll: true }); }, 250);
     }
-    sess = { token: r.token, user: r.user || {} };
-    resetForm();
-    const u = sess.user;
-    $('cjAvatar').textContent = F.initials(u.nombre);
-    $('cjName').textContent = u.nombre || u.usuario;
-    $('cjMeta').textContent = [u.cargo, u.area].filter(Boolean).join(' · ') || '@' + u.usuario;
-    const lc = r.ultimoCierre;
-    $('cjLast').textContent = lc ? `Último cierre: ${lc.fecha} ${String(lc.hora).slice(0, 5)} · ${lc.nombre}` : 'Primer cierre registrado';
-    $('cjLogin').hidden = true;
-    $('cjForm').hidden = false;
-    F.restartAnim($('cjForm'));
-    recalc();
+    tick();
     startIdle();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    setTimeout(() => $('cj_s1').focus({ preventScroll: true }), 250);
   }
 
   function payload() {
@@ -504,10 +494,10 @@
     const password = $('cjRePass').value;
     if (!password) return F.showMsg('cjReError', 'Ingrese su contraseña.');
     F.setLoading('cjReYes', true);
-    let r = await F.api({ action: 'cajaLogin', usuario: sess.user.usuario, password });
+    let r = await F.api({ action: 'login', usuario: sess.user.usuario, password });
     F.setLoading('cjReYes', false);
     if (!r.ok) { F.shake($('cjRelogin').firstElementChild); return F.showMsg('cjReError', r.error || 'No fue posible validar la contraseña.'); }
-    sess.token = r.token;
+    F.setToken(r.token);              // actualiza la sesión única (sess es el mismo objeto)
     r = await save('cjReYes');
     F.closeModal('cjRelogin');
     handleResult(r);
@@ -537,15 +527,10 @@
   function acceptOk() {
     clearInterval(okT);
     F.closeModal('cjOk');
-    resetForm();
-    showLogin();
+    F.logout();                       // el cierre guardado termina la sesión
   }
 
-  function exit() {
-    if (sess && !F.isDemo) F.api({ action: 'cajaLogout', token: sess.token });
-    resetForm();
-    showLogin();
-  }
+  function exit(msg) { F.logout(msg); }
 
   // ------------------------------------------------------------------
   // Inactividad (sesión compartida en el local)
@@ -557,7 +542,7 @@
     idleT = setInterval(() => {
       idleLeft--;
       if (idleLeft === 60) F.toast('El cierre se cancelará en 1 minuto por inactividad');
-      if (idleLeft <= 0) { F.toast('Cierre cancelado por inactividad'); exit(); }
+      if (idleLeft <= 0) exit('Cierre cancelado por inactividad');
     }, 1000);
   }
   function stopIdle() { clearInterval(idleT); idleT = null; }
@@ -582,8 +567,16 @@
   // ------------------------------------------------------------------
   const demoTokens = {};
   let demoLast = null;
-  function mock(p, USERS) {
-    if (p.action === 'cajaLogout') { delete demoTokens[p.token]; return { ok: true }; }
+  function mock(p, USERS, appTokens) {
+    const tok = appTokens || demoTokens;
+    const puede = (u) => !!(USERS[u] && (!USERS[u].mods || USERS[u].mods.includes('CAJA')));
+    if (p.action === 'cajaLogout') { delete tok[p.token]; return { ok: true }; }
+    if (p.action === 'cajaInicio') {
+      const usuario = tok[p.token];
+      if (!usuario) return { ok: false, expired: true, error: 'Su sesión expiró.' };
+      if (!puede(usuario)) return { ok: false, error: 'Su usuario no tiene acceso a Cierre de Caja.' };
+      return { ok: true, ultimoCierre: demoLast };
+    }
     if (p.action === 'cajaLogin') {
       const u = USERS[p.usuario];
       if (!u || u.pass !== p.password) return { ok: false, error: 'Usuario o contraseña incorrectos.' };
@@ -592,8 +585,9 @@
       return { ok: true, token, user: { usuario: p.usuario, nombre: u.nombre, cargo: u.cargo, area: u.area, rol: u.rol }, ultimoCierre: demoLast };
     }
     if (p.action === 'guardarCierre') {
-      const usuario = demoTokens[p.token];
+      const usuario = tok[p.token];
       if (!usuario) return { ok: false, expired: true, error: 'Su sesión expiró.' };
+      if (!puede(usuario)) return { ok: false, error: 'Su usuario no tiene acceso a Cierre de Caja.' };
       const d = p.datos || {}; const v = {};
       for (const k of KEYS) { const c = cents(d[k]); if (c === null) return { ok: false, error: 'Valor inválido en ' + k }; v[k] = c; }
       v.f6 = v.f61 + v.f62 + v.f63 + v.f64;
@@ -606,7 +600,7 @@
       const n = new Date();
       const hora = F.fTime.format(n), fecha = fDate.format(n);
       const estado = dif === 0 ? 'CUADRADO' : 'REGULARIZADO · ' + (dif > 0 ? 'SOBRANTE' : 'FALTANTE') + ' DE ' + money(Math.abs(dif));
-      delete demoTokens[p.token];
+      delete tok[p.token];
       demoLast = { fecha, hora, nombre: USERS[usuario].nombre, estado };
       return { ok: true, id: 'CC-DEMO', nombre: USERS[usuario].nombre, estado, fecha, hora, totalSistema: totS / 100, totalFisico: totF / 100, diferencia: dif / 100 };
     }
@@ -617,13 +611,14 @@
   // API pública para app.js
   // ------------------------------------------------------------------
   window.FINAV_CAJA = {
-    show() {
-      tick();
-      if (!sess) showLogin();
-    },
-    leave() {
-      if (sess) exit();
-      stopIdle();
+    open,
+    leave() { stopIdle(); },                 // ir a Inicio u otro módulo: se conserva lo digitado
+    reset() {                                // al cerrar la sesión
+      if (!F) return;                        // aún no inicializado (carga de la página)
+      stopIdle(); clearInterval(okT);
+      ['cjConfirm', 'cjRelogin', 'cjOk'].forEach((id) => { if (!$(id).hidden) F.closeModal(id); });
+      sess = null;
+      resetForm();
     }
   };
   window.FINAV_MOCK_EXT = mock;
@@ -635,14 +630,6 @@
     build();
     setInterval(tick, 1000);
 
-    $('cjLoginForm').addEventListener('submit', onLogin);
-    $('cjEye').addEventListener('click', () => {
-      const i = $('cjPass'); const show = i.type === 'password';
-      i.type = show ? 'text' : 'password';
-      $('cjEye').classList.toggle('is-on', show);
-      i.focus();
-    });
-    ['cjUser', 'cjPass'].forEach((id) => $(id).addEventListener('input', () => ($('cjLoginError').hidden = true)));
 
     const form = $('cjForm');
     form.addEventListener('input', (e) => { sanitize(e); $('cjSaveError').hidden = true; bump(); recalc(); });
@@ -662,7 +649,8 @@
         if (all[i + 1]) all[i + 1].focus();
       }
     });
-    $('cjExit').addEventListener('click', exit);
+    $('cjExit').addEventListener('click', () => exit());
+    $('cjHome').addEventListener('click', () => F.goHome());
     $('cjFis').addEventListener('click', onStepClick);
     $('cjCheck').addEventListener('click', (e) => {
       const b = e.target.closest('[data-goto]');
