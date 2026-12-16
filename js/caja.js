@@ -5,7 +5,7 @@
    ===================================================================== */
 (function () {
   'use strict';
-  window.FINAV_CAJA_VERSION = '1.3.1';
+  window.FINAV_CAJA_VERSION = '1.3.2';
 
   // ------------------------------------------------------------------
   // Estructura del cuadre
@@ -89,7 +89,7 @@
         <span class="cj-td cj-td--dif" role="cell" data-l="Diferencia" id="cjD_${c.k}">$0,00</span>
         <span class="cj-td cj-td--st" role="cell"><span class="pill" id="cjE_${c.k}">—</span></span>
         ${c.obs ? `<label class="cj-obs" id="cjObsWrap_${c.k}" hidden>
-            <span>Observación <b>(obligatoria)</b></span>
+            <span>Observación <b>(obligatoria, mínimo 5 caracteres)</b> <em class="cj-count" id="cjObsCount_${c.k}">0/5</em></span>
             <textarea id="cjObs_${c.k}" rows="2" maxlength="500" placeholder="Explique por qué ${c.label.toLowerCase()} no cuadra"></textarea>
           </label>` : ''}
       </div>`).join('');
@@ -146,9 +146,12 @@
         else {
           setPill(pill, 'Requiere observación', 'warn');
           if (wasHidden) F.restartAnim(wrap);
-          const ok = $('cjObs_' + c.k).value.trim().length >= 5;
+          const len = $('cjObs_' + c.k).value.trim().length;
+          const ok = len >= 5;
           wrap.classList.toggle('is-done', ok);
-          checks.push(['Observación de ' + c.label.toLowerCase() + ' (no cuadra por ' + money(Math.abs(d)) + ')', ok]);
+          $('cjObsCount_' + c.k).textContent = ok ? '✓' : len + '/5';
+          $('cjObsCount_' + c.k).classList.toggle('is-ok', ok);
+          checks.push(['Observación de ' + c.label.toLowerCase() + ' (no cuadra por ' + money(Math.abs(d)) + ')' + (ok ? '' : ' · ' + (len ? 'faltan ' + (5 - len) + ' caracteres' : 'mínimo 5 caracteres')), ok]);
           if (!ok) pend.push('Observación de ' + c.label.toLowerCase());
         }
       }
@@ -169,18 +172,20 @@
       $('cjRegTxt').textContent = sob
         ? `El físico supera al sistema en ${money(abs)}. Registre el sobrante y justifique su origen.`
         : `Al físico le faltan ${money(abs)} frente al sistema. Registre el faltante y justifique el motivo.`;
-      const rv = cents($('cjRegVal').value);
-      const adj = rv === null ? null : v.totF + (sob ? -rv : rv);
-      const eqOk = adj === v.totS;
-      $('cjEq').className = 'cj-eq ' + (eqOk ? 'is-ok' : 'is-bad');
-      $('cjEq').innerHTML = `<em>Total físico ${money(v.totF)} ${sob ? '−' : '+'} ${sob ? 'sobrante' : 'faltante'} ${money(rv || 0)} = <b>${money(adj == null ? v.totF : adj)}</b></em>
-        <span>${eqOk ? '✓ Cuadra con el Total sistema' : '✗ Debe ser igual al Total sistema ' + money(v.totS)}</span>`;
-      const justOk = $('cjJust').value.trim().length >= 10;
-      checks.push(['Valor a regularizar ingresado: ' + money(abs) + (sob ? ' de sobrante' : ' de faltante'), eqOk]);
-      checks.push(['Justificación de la regularización (mín. 10 caracteres)', justOk]);
-      checks.push(['Total físico ' + (sob ? '−' : '+') + ' regularización = Total sistema', eqOk && filled]);
-      if (!eqOk) pend.push('Valor a regularizar: ' + money(abs));
-      if (!justOk) pend.push('Justificación (mín. 10 caracteres)');
+      // El valor a regularizar lo determina el sistema: siempre la diferencia exacta
+      $('cjRegVal').textContent = money(abs);
+      setPill($('cjRegTipo'), sob ? 'Sobrante' : 'Faltante', sob ? 'warn' : 'err');
+      const adj = v.totF + (sob ? -abs : abs);
+      $('cjEq').className = 'cj-eq is-ok';
+      $('cjEq').innerHTML = `<em>Total físico ${money(v.totF)} ${sob ? '−' : '+'} ${sob ? 'sobrante' : 'faltante'} ${money(abs)} = <b>${money(adj)}</b></em>
+        <span>✓ Cuadra con el Total sistema</span>`;
+      const jl = $('cjJust').value.trim().length;
+      const justOk = jl >= 10;
+      $('cjJustCount').textContent = justOk ? '✓' : jl + '/10';
+      $('cjJustCount').classList.toggle('is-ok', justOk);
+      checks.push(['Justificación de la regularización' + (justOk ? '' : ' · ' + (jl ? 'faltan ' + (10 - jl) + ' caracteres' : 'mínimo 10 caracteres')), justOk]);
+      checks.push(['Total físico ' + (sob ? '−' : '+') + ' regularización (' + money(abs) + ') = Total sistema', filled]);
+      if (!justOk) pend.push('Justificación');
     } else {
       checks.push(['Total sistema = Total físico', filled]);
     }
@@ -276,7 +281,8 @@
     const d = {};
     KEYS.forEach((k) => { d[k] = $('cj_' + k).value.trim(); });
     CONCEPTS.forEach((c) => { if (c.obs) d[c.obs] = $('cjObs_' + c.k).value.trim(); });
-    d.valorRegularizar = $('cjRegVal').value.trim();
+    const v = read();
+    d.valorRegularizar = v.difTot ? (Math.abs(v.difTot) / 100).toFixed(2) : '';
     d.justificacion = $('cjJust').value.trim();
     return d;
   }
