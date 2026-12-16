@@ -745,3 +745,11 @@ body { --nav-h: 66px; }
   .cj-final__act { flex-direction: row; align-items: center; justify-content: space-between; }
   .cj-final .btn { width: auto; min-width: 240px; }
 }
+
+/* ---- Caja v1.3.2: valor a regularizar calculado + contadores ---- */
+.cj-regval { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: #fff; border: 1.5px solid #E2CFA8; }
+.cj-regval strong { font-family: var(--f-head); font-size: 1.5rem; color: var(--navy); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.cj-regval .pill { align-self: flex-start; }
+.cj-count { font-style: normal; font-weight: 700; font-size: .72rem; color: var(--warn); background: var(--warn-50); border-radius: 99px; padding: 1px 8px; margin-left: 4px; white-space: nowrap; }
+.cj-count.is-ok { color: var(--ok); background: var(--ok-50); }
+.cj-obs > span, .cj-area > .cj-money__lbl { display: block; }
