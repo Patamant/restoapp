@@ -5,7 +5,7 @@
    ===================================================================== */
 (function () {
   'use strict';
-  window.FINAV_CAJA_VERSION = '1.7.0';
+  window.FINAV_CAJA_VERSION = '1.7.1';
 
   // ------------------------------------------------------------------
   // Estructura del cuadre
@@ -266,7 +266,15 @@
     const filled = v.totS + v.totF > 0 && !v.invalid.length;
     checks.push([v.invalid.length ? 'Corrija los valores marcados en rojo' : 'Valores del sistema y del conteo físico ingresados', filled]);
     const nDone = stepDone.filter(Boolean).length;
-    checks.push(['Detalle físico confirmado (' + nDone + ' de ' + FIS.length + ' secciones)', nDone === FIS.length]);
+    if (nDone === FIS.length) {
+      checks.push(['Detalle físico confirmado (' + nDone + ' de ' + FIS.length + ' secciones)', true]);
+    } else {
+      // Pendiente con acción concreta: qué sección falta y qué botón pulsar
+      const i = editing.size ? Math.min(...editing) : activeStep();
+      const f = FIS[i];
+      const btn = stepDone[i] ? 'Listo' : (i === FIS.length - 1 ? 'Finalizar detalle' : 'Continuar');
+      checks.push(['Confirme la sección ' + f.n + ' · ' + f.label + ' (pulse «' + btn + '») — ' + nDone + ' de ' + FIS.length + ' secciones confirmadas', false, i]);
+    }
     if (nDone < FIS.length) pend.push('Detalle físico');
     if (v.cardIssues.length) {
       checks.push(['Tarjetas: ' + v.cardIssues.join(' · '), false]);
@@ -347,7 +355,8 @@
     $('cjSave').disabled = !ready || busy;
     $('cjSave').classList.toggle('is-ready', ready);
     if (ready && !wasReady) F.restartAnim($('cjSave'));
-    $('cjCheck').innerHTML = checks.map(([t, ok]) => `<li class="${ok ? 'is-ok' : ''}"><i aria-hidden="true"></i><span>${F.esc(t)}</span><em class="sr">${ok ? 'cumplido' : 'pendiente'}</em></li>`).join('');
+    $('cjCheck').innerHTML = checks.map(([t, ok, go]) => `<li class="${ok ? 'is-ok' : ''}"><i aria-hidden="true"></i><span>${F.esc(t)}${go !== undefined
+      ? ` <button type="button" class="cj-goto" data-goto="${go}">Ir a la sección <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>` : ''}</span><em class="sr">${ok ? 'cumplido' : 'pendiente'}</em></li>`).join('');
     const faltan = checks.filter((c) => !c[1]).length;
     $('cjFinal').classList.toggle('is-ready', ready);
     $('cjBarMsg').className = 'cj-final__msg' + (ready ? ' is-ok' : '');
@@ -655,6 +664,17 @@
     });
     $('cjExit').addEventListener('click', exit);
     $('cjFis').addEventListener('click', onStepClick);
+    $('cjCheck').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-goto]');
+      if (!b) return;
+      bump();
+      const i = Number(b.dataset.goto);
+      const step = $('cjStep_' + i);
+      step.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      step.classList.remove('is-flash'); void step.offsetWidth; step.classList.add('is-flash');
+      // Foco en el botón de confirmar: basta con pulsar Enter
+      setTimeout(() => $('cjNext_' + i).focus({ preventScroll: true }), 350);
+    });
 
     $('cjCfNo').addEventListener('click', () => F.closeModal('cjConfirm'));
     $('cjCfYes').addEventListener('click', onConfirm);
