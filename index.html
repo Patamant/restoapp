@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <meta name="app-version" content="1.3.1">
-  <link rel="stylesheet" href="css/styles.css?v=1.3.1">
+  <meta name="app-version" content="1.3.2">
+  <link rel="stylesheet" href="css/styles.css?v=1.3.2">
 </head>
 <body>
 
@@ -336,12 +336,13 @@
               </div>
               <p class="cj-reg__txt" id="cjRegTxt">—</p>
               <div class="cj-reg__grid">
-                <label class="cj-money cj-money--lg">
-                  <span class="cj-money__lbl">Valor a regularizar</span>
-                  <span class="cj-money__ctl"><i>$</i><input id="cjRegVal" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></span>
-                </label>
+                <div class="cj-regval" aria-live="polite">
+                  <span class="cj-money__lbl">Valor a regularizar<small>Calculado por el sistema</small></span>
+                  <strong id="cjRegVal">$0,00</strong>
+                  <span class="pill" id="cjRegTipo">—</span>
+                </div>
                 <label class="cj-area">
-                  <span class="cj-money__lbl">Justificación <b>(obligatoria)</b></span>
+                  <span class="cj-money__lbl">Justificación <b>(obligatoria, mínimo 10 caracteres)</b> <em class="cj-count" id="cjJustCount">0/10</em></span>
                   <textarea id="cjJust" rows="2" maxlength="1000" placeholder="Explique el motivo del sobrante o faltante"></textarea>
                 </label>
               </div>
@@ -384,7 +385,7 @@
 
   <footer class="foot">
     <img src="assets/logo-finav.png" alt="FINAV">
-    <span>© <span id="year"></span> FINAV Financial Advisor · v1.3.1</span>
+    <span>© <span id="year"></span> FINAV Financial Advisor · v1.3.2</span>
   </footer>
 
   <!-- ================= HOJA: MOTIVO DE PERMISO ================= -->
@@ -524,16 +525,16 @@
 
   <div class="fatal" id="fatalBox" hidden>
     <strong>⚠️ Archivos desactualizados</strong>
-    <span>Los archivos <code>js/app.js</code> o <code>js/caja.js</code> publicados no corresponden a esta versión (1.3.1). Súbalos dentro de la carpeta <code>js</code> del repositorio, y recargue con <kbd>Ctrl</kbd>+<kbd>F5</kbd>.</span>
+    <span>Los archivos <code>js/app.js</code> o <code>js/caja.js</code> publicados no corresponden a esta versión (1.3.2). Súbalos dentro de la carpeta <code>js</code> del repositorio, y recargue con <kbd>Ctrl</kbd>+<kbd>F5</kbd>.</span>
   </div>
 
   <script src="js/config.js?v=1.3.0"></script>
   <script src="js/app.js?v=1.3.0"></script>
-  <script src="js/caja.js?v=1.3.1"></script>
+  <script src="js/caja.js?v=1.3.2"></script>
   <script>
     // Verificación de versión: detecta si el navegador o GitHub cargaron un app.js antiguo
     window.addEventListener('load', function () {
-      if (window.FINAV_APP_VERSION !== '1.3.0' || window.FINAV_CAJA_VERSION !== '1.3.1') document.getElementById('fatalBox').hidden = false;
+      if (window.FINAV_APP_VERSION !== '1.3.0' || window.FINAV_CAJA_VERSION !== '1.3.2') document.getElementById('fatalBox').hidden = false;
     });
   </script>
 </body>
