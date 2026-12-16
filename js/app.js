@@ -3,7 +3,7 @@
    ===================================================================== */
 (function () {
   'use strict';
-  window.FINAV_APP_VERSION = '1.2.0';
+  window.FINAV_APP_VERSION = '1.3.0';
 
   const CFG = window.FINAV_CONFIG || {};
   const TZ = CFG.TIMEZONE || 'America/Guayaquil';
@@ -612,10 +612,19 @@
     if (!t) return;
     $$('.tab').forEach((b) => { b.classList.toggle('is-active', b === t); b.setAttribute('aria-selected', b === t); });
     const key = t.dataset.tab;
+    const caja = window.FINAV_CAJA;
+    if (key !== 'caja' && caja && !$('mod-caja').hidden) caja.leave();
+    $('mod-caja').hidden = true;
     if (key === 'personal') {
       $('mod-maint').hidden = true;
       $('mod-personal').hidden = false;
       if (!session) setTimeout(() => $('inUser').focus({ preventScroll: true }), 80);
+    } else if (key === 'caja' && caja) {
+      if (session) cancelSession();
+      $('mod-personal').hidden = true;
+      $('mod-maint').hidden = true;
+      $('mod-caja').hidden = false;
+      caja.show();
     } else {
       if (session) cancelSession();
       const [title, items] = MAINT[key];
@@ -728,10 +737,21 @@
         delete tokens[p.token];
         return { ok: true, evento: p.evento, eventoLabel: LABEL[p.evento], hora, fecha: fFecha.format(n), nombre: USERS[usuario].nombre };
       }
+      // Acciones de otros módulos (p. ej. Cierre de Caja) en modo demostración
+      if (window.FINAV_MOCK_EXT) {
+        const ext = window.FINAV_MOCK_EXT(p, USERS);
+        if (ext) return ext;
+      }
       return { ok: false, error: 'Acción no reconocida.' };
     }
     return { call };
   })();
+
+  // Funciones compartidas con los demás módulos (js/caja.js)
+  window.FINAV = {
+    api, $, $$, esc, toast, setLoading, showMsg, restartAnim, shake, ripple, initials,
+    openModal, closeModal, now, fTime, isDemo: DEMO, cfg: CFG
+  };
 
   // ------------------------------------------------------------------
   // Inicio
