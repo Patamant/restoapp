@@ -779,3 +779,37 @@ body { --nav-h: 66px; }
   .cj-card--head { grid-template-areas: "num lbl amt cnt"; }
   .cj-card + .cj-card:not(.cj-card--head) { padding-top: 0; border-top: 0; }
 }
+
+/* ---- Caja v1.7: Detalle físico paso a paso ---- */
+.cj-prog { display: flex; align-items: center; gap: 12px; font-size: .78rem; font-weight: 700; color: var(--gold-600); }
+.cj-prog span { white-space: nowrap; }
+.cj-prog i { flex: 1; height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.cj-prog b { display: block; height: 100%; width: 0; background: var(--gold); border-radius: 6px; transition: width .45s var(--ease); }
+.cj-prog.is-done { color: var(--ok); }
+.cj-prog.is-done b { background: var(--ok); }
+.cj-step { border-radius: 16px; animation: viewIn .4s var(--ease) both; }
+.cj-step.is-active { padding: 12px; border: 1.5px solid var(--gold); background: linear-gradient(180deg, #fff, var(--gold-50)); box-shadow: 0 8px 24px rgba(183,132,45,.12); }
+.cj-step.is-active .cj-group { background: #fff; }
+.cj-step__body { display: flex; flex-direction: column; gap: 10px; }
+.cj-step__act { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.cj-step__hint { font-size: .76rem; color: var(--muted); }
+.cj-step__act .btn { width: 100%; }
+.cj-step__sum {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: 14px; border: 1px solid #CFE7DA; background: #F4FAF6;
+}
+.cj-step__sum .cj-num { background: var(--ok); color: #fff; }
+.cj-step__sum .cj-money__lbl small { color: var(--ok); }
+.cj-step__sum strong { font-family: var(--f-head); color: var(--navy); font-variant-numeric: tabular-nums; }
+.cj-edit { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: #fff; color: var(--navy); border-radius: 10px; padding: 8px 10px; min-height: 40px; font-size: .8rem; font-weight: 700; }
+.cj-edit svg { width: 15px; height: 15px; }
+.cj-edit:hover { background: var(--navy-50); }
+.cj-step .shake, .cj-step.shake { animation: shake .45s; }
+@media (min-width: 640px) {
+  .cj-step__act { flex-direction: row; align-items: center; justify-content: space-between; }
+  .cj-step__act .btn { width: auto; }
+}
+@media (max-width: 420px) {
+  .cj-step__sum { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .cj-step__sum .cj-edit { grid-column: 1 / -1; justify-content: center; }
+}
