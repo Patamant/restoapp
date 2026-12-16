@@ -753,3 +753,29 @@ body { --nav-h: 66px; }
 .cj-count { font-style: normal; font-weight: 700; font-size: .72rem; color: var(--warn); background: var(--warn-50); border-radius: 99px; padding: 1px 8px; margin-left: 4px; white-space: nowrap; }
 .cj-count.is-ok { color: var(--ok); background: var(--ok-50); }
 .cj-obs > span, .cj-area > .cj-money__lbl { display: block; }
+
+/* ---- Caja v1.4: detalle de tarjetas 6.1–6.4 (monto + # vouchers) ---- */
+.cj-card {
+  display: grid; align-items: center; gap: 6px 8px; padding-left: 12px;
+  grid-template-columns: auto minmax(0, 1fr) 88px; grid-template-areas: "num lbl lbl" "amt amt cnt";
+}
+.cj-card > .cj-num { grid-area: num; background: #fff; border: 1px solid var(--line); }
+.cj-card > .cj-money__lbl { grid-area: lbl; }
+.cj-card__amt { grid-area: amt; background: #fff; }
+.cj-card__cnt { grid-area: cnt; background: #fff; }
+.cj-card__cnt input { font-size: .98rem; }
+.cj-card + .cj-card:not(.cj-card--head) { padding-top: 6px; border-top: 1px dashed var(--line); }
+.cj-card--head { grid-template-areas: "amt amt cnt"; padding-bottom: 0; }
+.cj-card--head span { font-size: .66rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-align: center; }
+.cj-card--head span:nth-child(1), .cj-card--head span:nth-child(2) { display: none; }
+.cj-card--head span:nth-child(3) { grid-area: amt; } .cj-card--head span:nth-child(4) { grid-area: cnt; }
+.cj-card--head + .cj-card { border-top: 0; padding-top: 0; }
+.cj-card.is-bad { border-radius: 12px; box-shadow: inset 3px 0 0 var(--err); }
+.cj-card.is-bad .cj-card__cnt, .cj-money__ctl.is-bad { border-color: var(--err); background: var(--err-50); }
+.cj-vouchers { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 2px; padding: 8px 12px; border-radius: 10px; background: #fff; border: 1px dashed var(--line); font-size: .84rem; font-weight: 600; color: var(--ink-2); }
+.cj-vouchers strong { font-family: var(--f-head); color: var(--navy); font-size: 1rem; font-variant-numeric: tabular-nums; }
+@media (min-width: 1180px) {
+  .cj-card { grid-template-columns: auto minmax(0, 1fr) minmax(110px, 150px) 92px; grid-template-areas: "num lbl amt cnt"; }
+  .cj-card--head { grid-template-areas: "num lbl amt cnt"; }
+  .cj-card + .cj-card:not(.cj-card--head) { padding-top: 0; border-top: 0; }
+}
