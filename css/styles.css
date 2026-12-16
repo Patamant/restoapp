@@ -820,3 +820,47 @@ body { --nav-h: 66px; }
 .cj-goto:hover { background: var(--gold); color: #fff; }
 .cj-step.is-flash { animation: flash 1.6s var(--ease); }
 @keyframes flash { 0%, 60% { box-shadow: 0 0 0 6px rgba(183,132,45,.35); } 100% { box-shadow: 0 8px 24px rgba(183,132,45,.12); } }
+
+/* =====================================================================
+   v2.0 · Ingreso único: Inicio con módulos habilitados
+   ===================================================================== */
+body.no-tabs { --nav-h: 0px; }
+.home { padding: 20px; display: flex; flex-direction: column; gap: 18px; }
+.home__who { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding-bottom: 16px; border-bottom: 1px dashed var(--line); }
+.home__main { min-width: 0; }
+.home__hello { font-family: var(--f-head); font-weight: 800; font-size: 1.35rem; color: var(--navy); line-height: 1.2; }
+.home__title { font-size: 1rem; }
+.home__mods { display: grid; gap: 12px; }
+.mod-card {
+  position: relative; overflow: hidden; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px;
+  width: 100%; text-align: left; padding: 18px; min-height: 92px; border-radius: 18px; border: 1.5px solid var(--line); background: #fff;
+  transition: transform .2s var(--ease), box-shadow .2s, border-color .2s; animation: viewIn .45s var(--ease) both;
+}
+.mod-card:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: var(--sh-2); }
+.mod-card__i { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: var(--navy); color: #fff; }
+.mod-card__i svg { width: 26px; height: 26px; }
+.mod-card:nth-child(2) .mod-card__i { background: var(--gold); }
+.mod-card__t { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mod-card__t b { font-family: var(--f-head); font-size: 1.08rem; color: var(--navy); }
+.mod-card__t small { font-size: .84rem; color: var(--muted); line-height: 1.35; }
+.mod-card__go { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--navy-50); color: var(--navy); transition: transform .2s var(--ease), background .2s; }
+.mod-card:hover .mod-card__go { background: var(--gold); color: #fff; transform: translateX(3px); }
+.home__foot { display: flex; justify-content: flex-end; }
+.bar__btns, .cj-who__btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.tab--out { color: var(--muted); }
+@media (min-width: 640px) {
+  .home { padding: 28px; }
+  .home__mods { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .cj-who__btns { flex-wrap: nowrap; }
+}
+@media (min-width: 900px) {
+  .tab--out { margin-left: auto; color: rgba(255,255,255,.65); }
+  .tab--out:hover { color: #fff; }
+}
+@media (max-width: 420px) {
+  .home__who { grid-template-columns: auto 1fr; }
+  .home__who .btn { grid-column: 1 / -1; }
+}
+/* Barra inferior móvil: reparte solo las pestañas visibles */
+@media (max-width: 899px) { .tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; } }
+.home__who .who__avatar { grid-area: auto; }
