@@ -1,0 +1,490 @@
+/* =====================================================================
+   FINAV · Módulo Cierre de Caja — v1.3
+   Requiere js/app.js (window.FINAV). Todos los cálculos se repiten en el
+   servidor; aquí solo guían al usuario en tiempo real.
+   ===================================================================== */
+(function () {
+  'use strict';
+  window.FINAV_CAJA_VERSION = '1.3.0';
+
+  // ------------------------------------------------------------------
+  // Estructura del cuadre
+  // ------------------------------------------------------------------
+  const SYS = [
+    { k: 's1', n: '1', label: 'Caja chica' },
+    { k: 's2', n: '2', label: 'Valor tarjetas' },
+    { k: 's3', n: '3', label: 'Valor transferencias' },
+    { k: 's4', n: '4', label: 'Valor Rappi' }
+  ];
+  const FIS = [
+    { k: 'f5', n: '5', label: 'Ingreso caja chica', hint: 'Efectivo contado en caja' },
+    { k: 'f6', n: '6', label: 'Valor tarjetas', hint: 'Total de vouchers' },
+    { group: true, n: '7', label: 'Valor transferencias', items: [
+      { k: 'f71', n: '7.1', label: 'Banco Pichincha' },
+      { k: 'f72', n: '7.2', label: 'Banco Internacional' },
+      { k: 'f73', n: '7.3', label: 'De Una App' },
+      { k: 'f74', n: '7.4', label: 'Otros' }
+    ] },
+    { k: 'f8', n: '8', label: 'Valor Rappi' }
+  ];
+  const CONCEPTS = [
+    { k: 'cc', label: 'Caja chica', s: 's1', f: 'f5', cash: true, ref: '1 vs 5' },
+    { k: 'tj', label: 'Valor tarjetas', s: 's2', f: 'f6', obs: 'obsTarjetas', ref: '2 vs 6' },
+    { k: 'tr', label: 'Valor transferencias', s: 's3', f: 'f7', obs: 'obsTransferencias', ref: '3 vs 7' },
+    { k: 'rp', label: 'Valor Rappi', s: 's4', f: 'f8', obs: 'obsRappi', ref: '4 vs 8' }
+  ];
+  const KEYS = ['s1', 's2', 's3', 's4', 'f5', 'f6', 'f71', 'f72', 'f73', 'f74', 'f8'];
+
+  let F;                 // helpers compartidos (window.FINAV)
+  let $;
+  let sess = null;       // { token, user }
+  let idleT = null, idleLeft = 0, okT = null;
+  let busy = false;
+
+  // ------------------------------------------------------------------
+  // Dinero (todo en centavos)
+  // ------------------------------------------------------------------
+  function cents(str) {
+    const s = String(str == null ? '' : str).trim().replace(',', '.');
+    if (!s) return 0;
+    if (!/^\d{1,9}(\.\d{0,2})?$/.test(s)) return null;
+    return Math.round(Number(s) * 100);
+  }
+  function money(c, signed) {
+    const neg = c < 0; const a = Math.abs(Math.round(c));
+    const ent = String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const txt = '$' + ent + ',' + String(a % 100).padStart(2, '0');
+    if (!signed) return (neg ? '-' : '') + txt;
+    return (neg ? '−' : c > 0 ? '+' : '') + txt;
+  }
+  function inputText(c) { return c ? (c / 100).toFixed(2).replace('.', ',') : ''; }
+
+  // ------------------------------------------------------------------
+  // Construcción del formulario
+  // ------------------------------------------------------------------
+  function field(f, sub) {
+    return `<label class="cj-money${sub ? ' cj-money--sub' : ''}">
+      <span class="cj-num">${f.n}</span>
+      <span class="cj-money__lbl">${f.label}${f.hint ? `<small>${f.hint}</small>` : ''}</span>
+      <span class="cj-money__ctl"><i>$</i><input data-k="${f.k}" id="cj_${f.k}" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="${f.n}. ${f.label}"></span>
+    </label>`;
+  }
+  function build() {
+    $('cjSys').innerHTML = SYS.map((f) => field(f)).join('');
+    $('cjFis').innerHTML = FIS.map((f) => f.group
+      ? `<div class="cj-group">
+          <div class="cj-group__h"><span class="cj-num">${f.n}</span><span class="cj-money__lbl">${f.label}<small>Suma 7.1 + 7.2 + 7.3 + 7.4</small></span><strong id="cj_f7">$0,00</strong></div>
+          ${f.items.map((x) => field(x, true)).join('')}
+        </div>`
+      : field(f)).join('');
+    $('cjTable').innerHTML = `
+      <div class="cj-tr cj-tr--h" role="row">
+        <span role="columnheader">Concepto</span><span role="columnheader">Sistema</span><span role="columnheader">Físico</span>
+        <span role="columnheader">Diferencia</span><span role="columnheader">Estado</span>
+      </div>` + CONCEPTS.map((c) => `
+      <div class="cj-tr" role="row" id="cjRow_${c.k}">
+        <span class="cj-td cj-td--name" role="cell"><b>${c.label}</b><small>${c.ref}</small></span>
+        <span class="cj-td" role="cell" data-l="Sistema" id="cjS_${c.k}">$0,00</span>
+        <span class="cj-td" role="cell" data-l="Físico" id="cjF_${c.k}">$0,00</span>
+        <span class="cj-td cj-td--dif" role="cell" data-l="Diferencia" id="cjD_${c.k}">$0,00</span>
+        <span class="cj-td cj-td--st" role="cell"><span class="pill" id="cjE_${c.k}">—</span></span>
+        ${c.obs ? `<label class="cj-obs" id="cjObsWrap_${c.k}" hidden>
+            <span>Observación <b>(obligatoria)</b></span>
+            <textarea id="cjObs_${c.k}" rows="2" maxlength="500" placeholder="Explique por qué ${c.label.toLowerCase()} no cuadra"></textarea>
+          </label>` : ''}
+      </div>`).join('');
+  }
+
+  // ------------------------------------------------------------------
+  // Cálculo en vivo
+  // ------------------------------------------------------------------
+  function read() {
+    const v = {}; let invalid = [];
+    KEYS.forEach((k) => {
+      const el = $('cj_' + k); const c = cents(el.value);
+      el.closest('.cj-money').classList.toggle('is-bad', c === null);
+      if (c === null) invalid.push(k);
+      v[k] = c || 0;
+    });
+    v.f7 = v.f71 + v.f72 + v.f73 + v.f74;
+    v.totS = v.s1 + v.s2 + v.s3 + v.s4;
+    v.totF = v.f5 + v.f6 + v.f7 + v.f8;
+    v.difTot = v.totF - v.totS;
+    v.invalid = invalid;
+    return v;
+  }
+
+  function setPill(el, txt, kind) { el.textContent = txt; el.className = 'pill' + (kind ? ' pill--' + kind : ''); }
+
+  function recalc() {
+    const v = read();
+    $('cj_f7').textContent = money(v.f7);
+    $('cjTotS').textContent = $('cjSumS').textContent = money(v.totS);
+    $('cjTotF').textContent = $('cjSumF').textContent = money(v.totF);
+    const pend = [];
+
+    CONCEPTS.forEach((c) => {
+      const d = v[c.f] - v[c.s];
+      $('cjS_' + c.k).textContent = money(v[c.s]);
+      $('cjF_' + c.k).textContent = money(v[c.f]);
+      const dEl = $('cjD_' + c.k);
+      dEl.textContent = money(d, true);
+      dEl.className = 'cj-td cj-td--dif' + (d > 0 ? ' is-pos' : d < 0 ? ' is-neg' : '');
+      const pill = $('cjE_' + c.k);
+      if (c.cash) {
+        if (d === 0) setPill(pill, 'Cuadrado', 'ok');
+        else if (d > 0) setPill(pill, 'Sobrante de ' + money(d), 'warn');
+        else setPill(pill, 'Faltante de ' + money(-d), 'err');
+      } else {
+        const wrap = $('cjObsWrap_' + c.k);
+        const wasHidden = wrap.hidden;
+        wrap.hidden = d === 0;
+        if (d === 0) setPill(pill, 'Valor cuadrado', 'ok');
+        else {
+          setPill(pill, 'Requiere observación', 'warn');
+          if (wasHidden) F.restartAnim(wrap);
+          const ok = $('cjObs_' + c.k).value.trim().length >= 5;
+          wrap.classList.toggle('is-done', ok);
+          if (!ok) pend.push('Observación de ' + c.label.toLowerCase());
+        }
+      }
+    });
+
+    // Resumen y regularización
+    const box = $('cjSumDBox');
+    $('cjSumD').textContent = money(v.difTot, true);
+    box.className = 'cj-stat' + (v.difTot > 0 ? ' is-pos' : v.difTot < 0 ? ' is-neg' : ' is-zero');
+    const needReg = v.difTot !== 0;
+    const regWasHidden = $('cjReg').hidden;
+    $('cjReg').hidden = !needReg;
+    $('cjOkMsg').hidden = needReg || v.totS + v.totF === 0;
+    if (needReg) {
+      if (regWasHidden) F.restartAnim($('cjReg'));
+      const abs = Math.abs(v.difTot), sob = v.difTot > 0;
+      setPill($('cjRegPill'), (sob ? 'Sobrante de ' : 'Faltante de ') + money(abs), sob ? 'warn' : 'err');
+      $('cjRegTxt').textContent = sob
+        ? `El físico supera al sistema en ${money(abs)}. Registre el sobrante y justifique su origen.`
+        : `Al físico le faltan ${money(abs)} frente al sistema. Registre el faltante y justifique el motivo.`;
+      const rv = cents($('cjRegVal').value);
+      const adj = rv === null ? null : v.totF + (sob ? -rv : rv);
+      const eqOk = adj === v.totS;
+      $('cjEq').className = 'cj-eq ' + (eqOk ? 'is-ok' : 'is-bad');
+      $('cjEq').innerHTML = `<em>Total físico ${money(v.totF)} ${sob ? '−' : '+'} ${sob ? 'sobrante' : 'faltante'} ${money(rv || 0)} = <b>${money(adj == null ? v.totF : adj)}</b></em>
+        <span>${eqOk ? '✓ Cuadra con el Total sistema' : '✗ Debe ser igual al Total sistema ' + money(v.totS)}</span>`;
+      if (!eqOk) pend.push('Valor a regularizar: ' + money(abs));
+      if ($('cjJust').value.trim().length < 10) pend.push('Justificación (mín. 10 caracteres)');
+    }
+
+    if (v.invalid.length) pend.unshift('Corrija los valores marcados en rojo');
+    if (v.totS + v.totF === 0) pend.unshift('Ingrese los valores del sistema y del conteo físico');
+
+    const ready = pend.length === 0;
+    $('cjSave').disabled = !ready || busy;
+    $('cjBarMsg').className = 'cj-bar__msg' + (ready ? ' is-ok' : '');
+    $('cjBarMsg').innerHTML = ready
+      ? `<b>Listo para guardar.</b> ${v.difTot === 0 ? 'Caja cuadrada.' : 'Diferencia regularizada.'}`
+      : `<b>Pendiente:</b> ${pend.map(F.esc).join(' · ')}`;
+    return { v, ready };
+  }
+
+  function sanitize(e) {
+    const el = e.target;
+    if (!el.matches('input[inputmode="decimal"]')) return;
+    let t = el.value.replace(/[^\d.,]/g, '');
+    const i = t.search(/[.,]/);
+    if (i >= 0) t = t.slice(0, i + 1) + t.slice(i + 1).replace(/[.,]/g, '').slice(0, 2);
+    if (t !== el.value) el.value = t;
+  }
+  function formatOnBlur(e) {
+    const el = e.target;
+    if (!el.matches('input[inputmode="decimal"]')) return;
+    const c = cents(el.value);
+    if (c !== null && el.value !== '') el.value = inputText(c) || '0,00';
+  }
+
+  // ------------------------------------------------------------------
+  // Vistas
+  // ------------------------------------------------------------------
+  function showLogin() {
+    stopIdle();
+    sess = null;
+    $('cjForm').hidden = true;
+    $('cjLogin').hidden = false;
+    F.restartAnim($('cjLogin'));
+    $('cjLoginForm').reset();
+    $('cjLoginError').hidden = true;
+    setTimeout(() => { if (!$('mod-caja').hidden) $('cjUser').focus({ preventScroll: true }); }, 80);
+  }
+
+  function resetForm() {
+    $('cjForm').reset();
+    $('cjSaveError').hidden = true;
+    F.$$('.cj-money').forEach((x) => x.classList.remove('is-bad'));
+  }
+
+  async function onLogin(e) {
+    e.preventDefault();
+    const usuario = $('cjUser').value.trim().toLowerCase();
+    const password = $('cjPass').value;
+    $('cjLoginError').hidden = true;
+    if (!usuario || !password) { F.shake($('cjLogin')); return F.showMsg('cjLoginError', 'Ingrese su usuario y contraseña.'); }
+    F.setLoading('cjBtnLogin', true);
+    let r;
+    try { r = await F.api({ action: 'cajaLogin', usuario, password }); }
+    catch (err) { r = { ok: false, error: 'Error inesperado: ' + err.message }; }
+    F.setLoading('cjBtnLogin', false);
+    if (!r || !r.ok) {
+      F.shake($('cjLogin'));
+      F.showMsg('cjLoginError', (r && r.error) || 'No fue posible iniciar sesión.');
+      $('cjPass').value = ''; $('cjPass').focus();
+      return;
+    }
+    sess = { token: r.token, user: r.user || {} };
+    resetForm();
+    const u = sess.user;
+    $('cjAvatar').textContent = F.initials(u.nombre);
+    $('cjName').textContent = u.nombre || u.usuario;
+    $('cjMeta').textContent = [u.cargo, u.area].filter(Boolean).join(' · ') || '@' + u.usuario;
+    const lc = r.ultimoCierre;
+    $('cjLast').textContent = lc ? `Último cierre: ${lc.fecha} ${String(lc.hora).slice(0, 5)} · ${lc.nombre}` : 'Primer cierre registrado';
+    $('cjLogin').hidden = true;
+    $('cjForm').hidden = false;
+    F.restartAnim($('cjForm'));
+    recalc();
+    startIdle();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => $('cj_s1').focus({ preventScroll: true }), 250);
+  }
+
+  function payload() {
+    const d = {};
+    KEYS.forEach((k) => { d[k] = $('cj_' + k).value.trim(); });
+    CONCEPTS.forEach((c) => { if (c.obs) d[c.obs] = $('cjObs_' + c.k).value.trim(); });
+    d.valorRegularizar = $('cjRegVal').value.trim();
+    d.justificacion = $('cjJust').value.trim();
+    return d;
+  }
+
+  function onSubmit(e) {
+    e.preventDefault();
+    const { v, ready } = recalc();
+    if (!ready) return;
+    bump();
+    const rows = [
+      ['Usuario', F.esc(sess.user.nombre)],
+      ['Total sistema', money(v.totS)],
+      ['Total físico', money(v.totF)],
+      ['Diferencia', money(v.difTot, true)],
+      ['Resultado', v.difTot === 0 ? 'Caja cuadrada' : (v.difTot > 0 ? 'Sobrante' : 'Faltante') + ' regularizado de ' + money(Math.abs(v.difTot))]
+    ];
+    $('cjCfData').innerHTML = rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+    F.openModal('cjConfirm', 'cjCfYes');
+  }
+
+  async function save(btnId) {
+    if (busy) return;
+    busy = true;
+    F.setLoading(btnId, true);
+    stopIdle();
+    let r;
+    try { r = await F.api({ action: 'guardarCierre', token: sess.token, datos: payload() }); }
+    catch (err) { r = { ok: false, error: 'Error inesperado: ' + err.message }; }
+    busy = false;
+    F.setLoading(btnId, false);
+    return r;
+  }
+
+  async function onConfirm() {
+    const r = await save('cjCfYes');
+    F.closeModal('cjConfirm');
+    handleResult(r);
+  }
+
+  function handleResult(r) {
+    if (r && r.ok) return success(r);
+    startIdle();
+    if (r && r.expired) {
+      $('cjRePass').value = '';
+      $('cjReError').hidden = true;
+      F.openModal('cjRelogin', 'cjRePass');
+      return;
+    }
+    F.showMsg('cjSaveError', (r && r.error) || 'No fue posible guardar el cierre.');
+    recalc();
+  }
+
+  async function onRelogin() {
+    const password = $('cjRePass').value;
+    if (!password) return F.showMsg('cjReError', 'Ingrese su contraseña.');
+    F.setLoading('cjReYes', true);
+    let r = await F.api({ action: 'cajaLogin', usuario: sess.user.usuario, password });
+    F.setLoading('cjReYes', false);
+    if (!r.ok) { F.shake($('cjRelogin').firstElementChild); return F.showMsg('cjReError', r.error || 'No fue posible validar la contraseña.'); }
+    sess.token = r.token;
+    r = await save('cjReYes');
+    F.closeModal('cjRelogin');
+    handleResult(r);
+  }
+
+  function success(r) {
+    stopIdle();
+    $('cjOkHora').textContent = r.hora;
+    $('cjOkFecha').textContent = r.fecha;
+    $('cjOkWho').textContent = r.nombre;
+    const cuadrado = r.estado === 'CUADRADO';
+    $('cjOkNote').className = 'ok__note ' + (cuadrado ? 'ok__note--cheer' : 'ok__note--task');
+    $('cjOkNote').innerHTML = (cuadrado
+      ? '<svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span>Caja cuadrada</span>'
+      : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg><span>' + F.esc(r.estado.charAt(0) + r.estado.slice(1).toLowerCase()) + '</span>');
+    F.openModal('cjOk', 'cjOkAccept');
+    const total = (F.cfg.SEGUNDOS_AUTOCIERRE_MENSAJE || 30);
+    const bar = $('cjOkBar');
+    bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)'; void bar.offsetWidth;
+    bar.style.transition = `transform ${total}s linear`; bar.style.transform = 'scaleX(0)';
+    let left = total;
+    const upd = () => ($('cjOkAuto').textContent = `Se cerrará automáticamente en ${left} s`);
+    upd();
+    clearInterval(okT);
+    okT = setInterval(() => { left--; upd(); if (left <= 0) acceptOk(); }, 1000);
+  }
+  function acceptOk() {
+    clearInterval(okT);
+    F.closeModal('cjOk');
+    resetForm();
+    showLogin();
+  }
+
+  function exit() {
+    if (sess && !F.isDemo) F.api({ action: 'cajaLogout', token: sess.token });
+    resetForm();
+    showLogin();
+  }
+
+  // ------------------------------------------------------------------
+  // Inactividad (sesión compartida en el local)
+  // ------------------------------------------------------------------
+  function idleTotal() { return F.cfg.SEGUNDOS_INACTIVIDAD_CAJA || 600; }
+  function startIdle() {
+    stopIdle();
+    idleLeft = idleTotal();
+    idleT = setInterval(() => {
+      idleLeft--;
+      if (idleLeft === 60) F.toast('El cierre se cancelará en 1 minuto por inactividad');
+      if (idleLeft <= 0) { F.toast('Cierre cancelado por inactividad'); exit(); }
+    }, 1000);
+  }
+  function stopIdle() { clearInterval(idleT); idleT = null; }
+  function bump() { if (idleT) idleLeft = idleTotal(); }
+
+  // ------------------------------------------------------------------
+  // Reloj del encabezado
+  // ------------------------------------------------------------------
+  const fDate = new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: '2-digit', year: 'numeric' });
+  const fLong = new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', weekday: 'long', day: 'numeric', month: 'long' });
+  function tick() {
+    if ($('mod-caja').hidden) return;
+    const n = F.now();
+    const h = F.fTime.format(n);
+    $('cjNow').textContent = h;
+    $('cjDate').textContent = fLong.format(n);
+    $('cjStamp').textContent = fDate.format(n) + ' ' + h;
+  }
+
+  // ------------------------------------------------------------------
+  // Modo demostración: replica las reglas del servidor
+  // ------------------------------------------------------------------
+  const demoTokens = {};
+  let demoLast = null;
+  function mock(p, USERS) {
+    if (p.action === 'cajaLogout') { delete demoTokens[p.token]; return { ok: true }; }
+    if (p.action === 'cajaLogin') {
+      const u = USERS[p.usuario];
+      if (!u || u.pass !== p.password) return { ok: false, error: 'Usuario o contraseña incorrectos.' };
+      const token = 'c' + Math.random().toString(36).slice(2);
+      demoTokens[token] = p.usuario;
+      return { ok: true, token, user: { usuario: p.usuario, nombre: u.nombre, cargo: u.cargo, area: u.area, rol: u.rol }, ultimoCierre: demoLast };
+    }
+    if (p.action === 'guardarCierre') {
+      const usuario = demoTokens[p.token];
+      if (!usuario) return { ok: false, expired: true, error: 'Su sesión expiró.' };
+      const d = p.datos || {}; const v = {};
+      for (const k of KEYS) { const c = cents(d[k]); if (c === null) return { ok: false, error: 'Valor inválido en ' + k }; v[k] = c; }
+      const f7 = v.f71 + v.f72 + v.f73 + v.f74;
+      const totS = v.s1 + v.s2 + v.s3 + v.s4, totF = v.f5 + v.f6 + f7 + v.f8, dif = totF - totS;
+      if ((v.f6 - v.s2) && String(d.obsTarjetas || '').length < 5) return { ok: false, error: 'Tarjetas no cuadra: ingrese la observación.' };
+      if ((f7 - v.s3) && String(d.obsTransferencias || '').length < 5) return { ok: false, error: 'Transferencias no cuadra: ingrese la observación.' };
+      if ((v.f8 - v.s4) && String(d.obsRappi || '').length < 5) return { ok: false, error: 'Rappi no cuadra: ingrese la observación.' };
+      if (dif && (cents(d.valorRegularizar) !== Math.abs(dif) || String(d.justificacion || '').length < 10)) return { ok: false, error: 'Regularización incompleta.' };
+      const n = new Date();
+      const hora = F.fTime.format(n), fecha = fDate.format(n);
+      const estado = dif === 0 ? 'CUADRADO' : 'REGULARIZADO · ' + (dif > 0 ? 'SOBRANTE' : 'FALTANTE') + ' DE ' + money(Math.abs(dif));
+      delete demoTokens[p.token];
+      demoLast = { fecha, hora, nombre: USERS[usuario].nombre, estado };
+      return { ok: true, id: 'CC-DEMO', nombre: USERS[usuario].nombre, estado, fecha, hora, totalSistema: totS / 100, totalFisico: totF / 100, diferencia: dif / 100 };
+    }
+    return null;
+  }
+
+  // ------------------------------------------------------------------
+  // API pública para app.js
+  // ------------------------------------------------------------------
+  window.FINAV_CAJA = {
+    show() {
+      tick();
+      if (!sess) showLogin();
+    },
+    leave() {
+      if (sess) exit();
+      stopIdle();
+    }
+  };
+  window.FINAV_MOCK_EXT = mock;
+
+  function init() {
+    F = window.FINAV;
+    if (!F) return;
+    $ = F.$;
+    build();
+    setInterval(tick, 1000);
+
+    $('cjLoginForm').addEventListener('submit', onLogin);
+    $('cjEye').addEventListener('click', () => {
+      const i = $('cjPass'); const show = i.type === 'password';
+      i.type = show ? 'text' : 'password';
+      $('cjEye').classList.toggle('is-on', show);
+      i.focus();
+    });
+    ['cjUser', 'cjPass'].forEach((id) => $(id).addEventListener('input', () => ($('cjLoginError').hidden = true)));
+
+    const form = $('cjForm');
+    form.addEventListener('input', (e) => { sanitize(e); $('cjSaveError').hidden = true; bump(); recalc(); });
+    form.addEventListener('focusout', (e) => { formatOnBlur(e); recalc(); });
+    form.addEventListener('submit', onSubmit);
+    form.addEventListener('keydown', (e) => {
+      // Enter pasa al siguiente campo en lugar de enviar
+      if (e.key === 'Enter' && e.target.matches('input')) {
+        e.preventDefault();
+        const all = F.$$('input, textarea', form).filter((x) => !x.closest('[hidden]'));
+        const i = all.indexOf(e.target);
+        if (all[i + 1]) all[i + 1].focus();
+      }
+    });
+    $('cjExit').addEventListener('click', exit);
+
+    $('cjCfNo').addEventListener('click', () => F.closeModal('cjConfirm'));
+    $('cjCfYes').addEventListener('click', onConfirm);
+    $('cjReNo').addEventListener('click', () => F.closeModal('cjRelogin'));
+    $('cjReYes').addEventListener('click', onRelogin);
+    $('cjRePass').addEventListener('keydown', (e) => { if (e.key === 'Enter') onRelogin(); });
+    $('cjOkAccept').addEventListener('click', acceptOk);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (!$('cjOk').hidden) acceptOk();
+      else if (!$('cjConfirm').hidden && !busy) F.closeModal('cjConfirm');
+      else if (!$('cjRelogin').hidden && !busy) F.closeModal('cjRelogin');
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
