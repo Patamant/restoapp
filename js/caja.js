@@ -5,7 +5,7 @@
    ===================================================================== */
 (function () {
   'use strict';
-  window.FINAV_CAJA_VERSION = '1.3.0';
+  window.FINAV_CAJA_VERSION = '1.3.1';
 
   // ------------------------------------------------------------------
   // Estructura del cuadre
@@ -122,6 +122,9 @@
     $('cjTotS').textContent = $('cjSumS').textContent = money(v.totS);
     $('cjTotF').textContent = $('cjSumF').textContent = money(v.totF);
     const pend = [];
+    const checks = [];   // [texto, cumplido]
+    const filled = v.totS + v.totF > 0 && !v.invalid.length;
+    checks.push([v.invalid.length ? 'Corrija los valores marcados en rojo' : 'Valores del sistema y del conteo físico ingresados', filled]);
 
     CONCEPTS.forEach((c) => {
       const d = v[c.f] - v[c.s];
@@ -145,6 +148,7 @@
           if (wasHidden) F.restartAnim(wrap);
           const ok = $('cjObs_' + c.k).value.trim().length >= 5;
           wrap.classList.toggle('is-done', ok);
+          checks.push(['Observación de ' + c.label.toLowerCase() + ' (no cuadra por ' + money(Math.abs(d)) + ')', ok]);
           if (!ok) pend.push('Observación de ' + c.label.toLowerCase());
         }
       }
@@ -171,19 +175,31 @@
       $('cjEq').className = 'cj-eq ' + (eqOk ? 'is-ok' : 'is-bad');
       $('cjEq').innerHTML = `<em>Total físico ${money(v.totF)} ${sob ? '−' : '+'} ${sob ? 'sobrante' : 'faltante'} ${money(rv || 0)} = <b>${money(adj == null ? v.totF : adj)}</b></em>
         <span>${eqOk ? '✓ Cuadra con el Total sistema' : '✗ Debe ser igual al Total sistema ' + money(v.totS)}</span>`;
+      const justOk = $('cjJust').value.trim().length >= 10;
+      checks.push(['Valor a regularizar ingresado: ' + money(abs) + (sob ? ' de sobrante' : ' de faltante'), eqOk]);
+      checks.push(['Justificación de la regularización (mín. 10 caracteres)', justOk]);
+      checks.push(['Total físico ' + (sob ? '−' : '+') + ' regularización = Total sistema', eqOk && filled]);
       if (!eqOk) pend.push('Valor a regularizar: ' + money(abs));
-      if ($('cjJust').value.trim().length < 10) pend.push('Justificación (mín. 10 caracteres)');
+      if (!justOk) pend.push('Justificación (mín. 10 caracteres)');
+    } else {
+      checks.push(['Total sistema = Total físico', filled]);
     }
 
     if (v.invalid.length) pend.unshift('Corrija los valores marcados en rojo');
     if (v.totS + v.totF === 0) pend.unshift('Ingrese los valores del sistema y del conteo físico');
 
-    const ready = pend.length === 0;
+    const ready = pend.length === 0 && checks.every((c) => c[1]);
+    const wasReady = !$('cjSave').disabled;
     $('cjSave').disabled = !ready || busy;
-    $('cjBarMsg').className = 'cj-bar__msg' + (ready ? ' is-ok' : '');
+    $('cjSave').classList.toggle('is-ready', ready);
+    if (ready && !wasReady) F.restartAnim($('cjSave'));
+    $('cjCheck').innerHTML = checks.map(([t, ok]) => `<li class="${ok ? 'is-ok' : ''}"><i aria-hidden="true"></i><span>${F.esc(t)}</span><em class="sr">${ok ? 'cumplido' : 'pendiente'}</em></li>`).join('');
+    const faltan = checks.filter((c) => !c[1]).length;
+    $('cjFinal').classList.toggle('is-ready', ready);
+    $('cjBarMsg').className = 'cj-final__msg' + (ready ? ' is-ok' : '');
     $('cjBarMsg').innerHTML = ready
-      ? `<b>Listo para guardar.</b> ${v.difTot === 0 ? 'Caja cuadrada.' : 'Diferencia regularizada.'}`
-      : `<b>Pendiente:</b> ${pend.map(F.esc).join(' · ')}`;
+      ? `<b>Cuadre completo.</b> ${v.difTot === 0 ? 'La caja está cuadrada.' : 'La diferencia está regularizada.'} Ya puede guardar.`
+      : `<b>${faltan} ${faltan === 1 ? 'punto pendiente' : 'puntos pendientes'}.</b> El botón se activará al completarlos.`;
     return { v, ready };
   }
 
